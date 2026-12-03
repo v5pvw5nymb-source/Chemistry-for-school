@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Менделеев PRO — Интерактивная таблица и тренажёр элементов</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Пользовательские стили для сетки таблицы Менделеева и плавных переходов */
+    .periodic-grid {
+      display: grid;
+      grid-template-columns: repeat(18, minmax(56px, 1fr));
+      gap: 4px;
+    }
+    @media (min-width: 1280px) {
+      .periodic-grid {
+        grid-template-columns: repeat(18, minmax(62px, 1fr));
+        gap: 6px;
+      }
+    }
+    .element-tile {
+      transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.16s ease, opacity 0.2s ease, filter 0.2s ease;
+    }
+    .element-tile:hover {
+      transform: translateY(-3px) scale(1.06);
+      z-index: 20;
+    }
+    .dimmed-tile {
+      opacity: 0.22;
+      filter: grayscale(0.75);
+    }
+    .highlight-ring {
+      box-shadow: 0 0 0 2.5px #f59e0b, 0 8px 20px -4px rgba(245, 158, 11, 0.45);
+      z-index: 15;
+    }
+    /* Кастомный скроллбар для мобильной прокрутки таблицы */
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.96) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Верхняя навигационная панель -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-white/85 dark:bg-slate-900/85 border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Логотип -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex flex-col items-center justify-center shadow-md shadow-indigo-500/20 font-mono leading-none">
+          <span class="text-[10px] opacity-80">101</span>
+          <span class="text-base font-bold">Md</span>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-tight">Менделеев <span class="text-indigo-600 dark:text-indigo-400">PRO</span></h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Умный справочник и тренажёр 118 элементов</p>
+        </div>
+      </div>
+
+      <!-- Навигация по 4 вкладкам -->
+      <nav id="main-nav" class="order-3 lg:order-2 w-full lg:w-auto flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 no-scrollbar">
+        <button data-tab="table" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 bg-indigo-600 text-white shadow-sm">
+          <span>🧪</span> Таблица Менделеева
+        </button>
+        <button data-tab="trainer" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <span>🎯</span> Тренажёр
+        </button>
+        <button data-tab="cheatsheet" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <span>📐</span> Шпаргалки и законы
+        </button>
+        <button data-tab="memory" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <span>🧠</span> Ассоциации и тесты
+        </button>
+      </nav>
+
+      <!-- Мини-статистика и переключатель темы -->
+      <div class="order-2 lg:order-3 flex items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs font-medium border border-slate-200/70 dark:border-slate-700/70" title="Изучено элементов / Серия без ошибок">
+          <span class="text-emerald-600 dark:text-emerald-400 font-bold" id="header-mastered">0/118</span>
+          <span class="text-slate-300 dark:text-slate-600">|</span>
+          <span class="text-amber-600 dark:text-amber-400 font-bold" id="header-streak">🔥 0</span>
+        </div>
+        <button id="theme-toggle" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" aria-label="Переключить тему" title="Сменить тему">
+          <span id="theme-icon">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основной контейнер -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-5">
+
+    <!-- ==================== ВКЛАДКА 1: ТАБЛИЦА МЕНДЕЛЕЕВА ==================== -->
+    <section id="tab-table" class="tab-panel space-y-4 animate-pop">
+      <!-- Панель поиска, фильтров и режимов подсветки -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+          <!-- Поиск -->
+          <div class="md:col-span-4 relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+            <input id="search-input" type="text" placeholder="Поиск: Золото, Au, 79, газ..." class="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
+            <button id="clear-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold">✕</button>
+          </div>
+
+          <!-- Фильтр по периоду -->
+          <div class="md:col-span-2">
+            <select id="filter-period" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="all">Все периоды (1–7)</option>
+              <option value="1">1 период</option>
+              <option value="2">2 период</option>
+              <option value="3">3 период</option>
+              <option value="4">4 период</option>
+              <option value="5">5 период</option>
+              <option value="6">6 период</option>
+              <option value="7">7 период</option>
+            </select>
+          </div>
+
+          <!-- Фильтр по группе -->
+          <div class="md:col-span-2">
+            <select id="filter-group" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="all">Все группы (1–18)</option>
+              <option value="1">1 (IA) Щелочные</option>
+              <option value="2">2 (IIA) Щёл.-земельные</option>
+              <option value="3">3 (IIIB)</option>
+              <option value="4">4 (IVB)</option>
+              <option value="5">5 (VB)</option>
+              <option value="6">6 (VIB)</option>
+              <option value="7">7 (VIIB)</option>
+              <option value="8">8 (VIIIB)</option>
+              <option value="9">9 (VIIIB)</option>
+              <option value="10">10 (VIIIB)</option>
+              <option value="11">11 (IB) Подгруппа меди</option>
+              <option value="12">12 (IIB) Подгруппа цинка</option>
+              <option value="13">13 (IIIA) Бора</option>
+              <option value="14">14 (IVA) Углерода</option>
+              <option value="15">15 (VA) Пниктогены</option>
+              <option value="16">16 (VIA) Халькогены</option>
+              <option value="17">17 (VIIA) Галогены</option>
+              <option value="18">18 (VIIIA) Благородные</option>
+            </select>
+          </div>
+
+          <!-- Режим умной подсветки -->
+          <div class="md:col-span-4">
+            <select id="highlight-mode" class="w-full px-3 py-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="none">✨ Подсветка: Обычный режим</option>
+              <option value="mistakes">⚠️ Мои ошибки и сложные элементы</option>
+              <option value="mastered">✅ Уже изученные элементы</option>
+              <option value="metals">⚙️ Все металлы</option>
+              <option value="nonmetals">🌿 Все неметаллы (вкл. галогены и газы)</option>
+              <option value="gases">💨 Газы при комнатной температуре</option>
+              <option value="liquids">💧 Жидкости при комнатной температуре (Br, Hg)</option>
+              <option value="heavy">⚖️ Тяжёлые элементы (масса &gt; 200)</option>
+              <option value="beacons">🧭 Опорные «маяки» (ТОП-20)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Легенда / Фильтр по классам элементов -->
+        <div id="category-legend" class="flex flex-wrap gap-1.5 pt-1"></div>
+      </div>
+
+      <!-- Сетка периодической таблицы -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between mb-3 text-xs text-slate-500 dark:text-slate-400">
+          <span>Нажмите на любой элемент, чтобы открыть карточку с фактами и мнемоникой</span>
+          <span class="hidden sm:inline">Состояние: <b class="text-slate-700 dark:text-slate-200">Тв.</b> | <b class="text-blue-500">Жидк.</b> | <b class="text-rose-500">Газ</b></span>
+        </div>
+
+        <div class="table-scroll overflow-x-auto pb-2">
+          <div id="periodic-table-container" class="min-w-[1060px] space-y-3">
+            <!-- Основная сетка 7x18 -->
+            <div id="main-grid" class="periodic-grid"></div>
+            <!-- Вынесенные ряды: Лантаноиды и Актиноиды -->
+            <div class="pt-2 border-t border-dashed border-slate-200 dark:border-slate-800">
+              <div id="fblock-grid" class="periodic-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 2: ТРЕНАЖЁР (ПО 1 ЭЛЕМЕНТУ) ==================== -->
+    <section id="tab-trainer" class="tab-panel hidden space-y-5 animate-pop">
+      <!-- Верхняя панель режима и статистики тренажёра -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">Диапазон:</label>
+          <select id="trainer-scope" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="smart">🧠 Умная очередь (приоритет ошибкам)</option>
+            <option value="top20">🧭 Опорные элементы (ТОП-20)</option>
+            <option value="first36">📘 Первые 36 элементов (1–4 периоды)</option>
+            <option value="mistakes">⚠️ Только мои ошибки</option>
+            <option value="all118">🌍 Все 118 элементов</option>
+          </select>
+
+          <select id="trainer-cue-mode" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="mixed">🎲 Смешанные подсказки</option>
+            <option value="bySymbol">🔤 Дан символ (напр. Fe)</option>
+            <option value="byName">📝 Дано название (напр. Железо)</option>
+            <option value="byFact">💡 Дана подсказка / факт</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-4 text-sm">
+          <div class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 font-semibold">
+            Серия: <span id="trainer-streak">0</span> 🔥
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 font-semibold">
+            Точность: <span id="trainer-accuracy">100%</span>
+          </div>
+          <button id="reset-progress-btn" class="text-xs text-slate-400 hover:text-rose-500 underline transition-colors" title="Сбросить статистику">Сброс</button>
+        </div>
+      </div>
+
+      <!-- Рабочая карточка 1 элемента -->
+      <div id="trainer-card-wrapper" class="max-w-3xl mx-auto">
+        <!-- Контент рендерится динамически из JS -->
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 3: ШПАРГАЛКИ И ЗАКОНОМЕРНОСТИ ==================== -->
+    <section id="tab-cheatsheet" class="tab-panel hidden space-y-6 animate-pop">
+      <!-- 1. Закономерности изменения свойств -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h2 class="text-xl font-extrabold">Закономерности таблицы Менделеева</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Как меняются свойства элементов без зубрёжки — достаточно запомнить два вектора</p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">Главный чит-код химии</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- По периоду (слева направо) -->
+          <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-slate-800/90 dark:to-indigo-950/40 border border-blue-200/80 dark:border-indigo-800/60 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-base text-indigo-900 dark:text-indigo-200">➡️ По периоду (слева направо)</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80">Na → Mg → Al → Si → P → S → Cl</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Число электронных слоёв <b>одинаковое</b>, но заряд ядра растёт — электроны сильнее притягиваются к центру.
+            </p>
+            <ul class="space-y-1.5 text-sm">
+              <li class="flex items-center gap-2"><span class="text-rose-500 font-bold">↓</span> <b>Радиус атома уменьшается</b> (атом «сжимается»)</li>
+              <li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">↑</span> <b>Электроотрицательность растёт</b> (сильнее тянет электроны)</li>
+              <li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">↑</span> <b>Неметаллические и окислительные свойства растут</b></li>
+              <li class="flex items-center gap-2"><span class="text-rose-500 font-bold">↓</span> <b>Металлические свойства ослабевают</b></li>
+            </ul>
+          </div>
+
+          <!-- По группе (сверху вниз) -->
+          <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-slate-800/90 dark:to-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-base text-emerald-900 dark:text-emerald-200">⬇️ По главной группе (сверху вниз)</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80">Li → Na → K → Rb → Cs → Fr</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              С каждым периодом добавляется <b>новый электронный слой</b>. Внешний электрон всё дальше от ядра и легче отрывается.
+            </p>
+            <ul class="space-y-1.5 text-sm">
+              <li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">↑</span> <b>Радиус атома увеличивается</b> (растёт число слоёв)</li>
+              <li class="flex items-center gap-2"><span class="text-rose-500 font-bold">↓</span> <b>Электроотрицательность падает</b></li>
+              <li class="flex items-center gap-2"><span class="text-emerald-500 font-bold">↑</span> <b>Металлические свойства усиливаются</b> (Франций — царь металлов)</li>
+              <li class="flex items-center gap-2"><span class="text-rose-500 font-bold">↓</span> <b>Неметаллические свойства падают</b> (Фтор F — царь неметаллов)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Ключевые семейства / группы и их «характер» -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <h2 class="text-xl font-extrabold">Ключевые группы и их «характер»</h2>
+        <div id="families-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- 3. Правила округления масс и частые ловушки -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <h3 class="text-lg font-extrabold flex items-center gap-2">⚖️ Правило округления атомных масс</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            В школьных и университетских задачах относительную атомную массу <b>A<sub>r</sub></b> почти всегда округляют до целого по стандартным математическим правилам:
+          </p>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 text-xs space-y-1.5 font-mono">
+            <div>• O (15.999) → <b>16</b></div>
+            <div>• Fe (55.845) → <b>56</b></div>
+            <div>• Na (22.990) → <b>23</b></div>
+            <div>• Cu (63.546) → <b>64</b></div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs space-y-1">
+            <div class="font-bold text-sm">⚠️ Главное исключение — Хлор (Cl)!</div>
+            <p>Масса хлора <b>35.45</b>, но в расчётах его НИКОГДА не округляют до 35. Всегда используют дробное значение <b>35.5</b> (смесь изотопов ³⁵Cl и ³⁷Cl).</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <h3 class="text-lg font-extrabold flex items-center gap-2">🪤 Ловушки символов (латинские корни)</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Элементы, чей символ не совпадает с русским и английским названием:</p>
+          <div id="traps-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- 4. ТОП-20 опорных элементов («Маяки») -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-xl font-extrabold">🧭 Опорные элементы-«маяки» (ТОП-20)</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Выучите эти 20 якорей — от них легко отсчитать соседей слева и справа. Нажмите на элемент, чтобы открыть его карточку.</p>
+        </div>
+        <div id="beacons-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 4: АССОЦИАЦИИ, ФАКТЫ И САМОПРОВЕРКА ==================== -->
+    <section id="tab-memory" class="tab-panel hidden space-y-6 animate-pop">
+      <!-- Статистика прогресса по категориям и мини-челленджи -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Левая колонка: Быстрые мини-тесты и челленджи -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h2 class="text-xl font-extrabold">⚡ Блиц-челленджи и самопроверка</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400">Быстрые игровые режимы для закрепления образов и символов</p>
+            </div>
+            <div class="flex gap-1.5">
+              <button data-blitz="fact" class="blitz-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white">💡 По факту</button>
+              <button data-blitz="symbol" class="blitz-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">🔤 Символ ↔ Имя</button>
+              <button data-blitz="hard" class="blitz-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">⚠️ Сложные</button>
+            </div>
+          </div>
+
+          <div id="blitz-container" class="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <!-- Рендерится через JS -->
+          </div>
+        </div>
+
+        <!-- Правая колонка: Прогресс по разделам таблицы -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <h2 class="text-xl font-extrabold">📊 Прогресс по классам</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Сколько элементов из каждого семейства вы уже уверенно знаете</p>
+          <div id="category-progress-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- Элементы вокруг нас (тематические подборки) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-xl font-extrabold">🌍 Элементы вокруг нас</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Запоминаем химию через реальные объекты: тело человека, смартфон, еду и космос</p>
+        </div>
+        <div id="around-us-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- Библиотека мнемоник + добавление своих ассоциаций -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold">🎨 Библиотека ассоциаций и личные мнемоники</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Добавляйте свои яркие образы и созвучия к любому элементу — они сохранятся в браузере и появятся при ошибках в тренажёре</p>
+          </div>
+        </div>
+
+        <!-- Форма добавления своей мнемоники -->
+        <form id="custom-mnemonic-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60">
+          <div class="sm:col-span-4">
+            <select id="mnemonic-element-select" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div class="sm:col-span-6">
+            <input id="mnemonic-text-input" type="text" required placeholder="Например: Вольфрам (W) — Wольф / лампочка накаливания, тугоплавкий!" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <button type="submit" class="w-full h-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-colors shadow-sm">
+              + Сохранить
+            </button>
+          </div>
+        </form>
+
+        <!-- Сетка мнемоник (пользовательские + избранные встроенные) -->
+        <div id="mnemonics-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Модальное окно подробной карточки элемента -->
+  <div id="element-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-sm">
+    <div id="element-modal-card" class="bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-pop max-h-[92vh] flex flex-col">
+      <!-- Рендерится динамически -->
+    </div>
+  </div>
+
+  <!-- Всплывающее уведомление (Toast) вместо alert() -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-3">
+    <div id="toast-content" class="px-4 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold shadow-xl"></div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. БАЗА ДАННЫХ ВСЕХ 118 ЭЛЕМЕНТОВ ТАБЛИЦЫ МЕНДЕЛЕЕВА
+     * Структура оптимизирована: базовые данные всех 118 элементов + богатые
+     * энциклопедические факты, мнемоники и бытовые образы.
+     * ============================================================================
+     */
+    const CATEGORIES = {
+      alkali: {
+        name: 'Щелочные металлы',
+        short: 'Щелочные',
+        bg: 'bg-red-200 dark:bg-red-900/80',
+        border: 'border-red-400 dark:border-red-500',
+        text: 'text-red-950 dark:text-red-50',
+        badge: 'bg-red-600 text-white',
+        dot: 'bg-red-500'
+      },
+      alkaline: {
+        name: 'Щёлочноземельные металлы',
+        short: 'Щёл.-земельные',
+        bg: 'bg-orange-200 dark:bg-orange-900/80',
+        border: 'border-orange-400 dark:border-orange-500',
+        text: 'text-orange-950 dark:text-orange-50',
+        badge: 'bg-orange-600 text-white',
+        dot: 'bg-orange-500'
+      },
+      transition: {
+        name: 'Переходные металлы',
+        short: 'Переходные',
+        bg: 'bg-yellow-100 dark:bg-yellow-900/65',
+        border: 'border-yellow-400 dark:border-yellow-600',
+        text: 'text-yellow-950 dark:text-yellow-50',
+        badge: 'bg-yellow-600 text-white',
+        dot: 'bg-yellow-500'
+      },
+      post_transition: {
+        name: 'Постпереходные металлы',
+        short: 'Постпереходные',
+        bg: 'bg-emerald-200 dark:bg-emerald-900/80',
+        border: 'border-emerald-500 dark:border-emerald-500',
+        text: 'text-emerald-950 dark:text-emerald-50',
+        badge: 'bg-emerald-600 text-white',
+        dot: 'bg-emerald-500'
+      },
+      metalloid: {
+        name: 'Полуметаллы (металлоиды)',
+        short: 'Полуметаллы',
+        bg: 'bg-cyan-200 dark:bg-cyan-900/80',
+        border: 'border-cyan-500 dark:border-cyan-500',
+        text: 'text-cyan-950 dark:text-cyan-50',
+        badge: 'bg-cyan-600 text-white',
+        dot: 'bg-cyan-500'
+      },
+      nonmetal: {
+        name: 'Реактивные неметаллы',
+        short: 'Неметаллы',
+        bg: 'bg-blue-200 dark:bg-blue-900/80',
+        border: 'border-blue-500 dark:border-blue-500',
+        text: 'text-blue-950 dark:text-blue-50',
+        badge: 'bg-blue-600 text-white',
+        dot: 'bg-blue-500'
+      },
+      halogen: {
+        name: 'Галогены',
+        short: 'Галогены',
+        bg: 'bg-violet-200 dark:bg-violet-900/80',
+        border: 'border-violet-500 dark:border-violet-500',
+        text: 'text-violet-950 dark:text-violet-50',
+        badge: 'bg-violet-600 text-white',
+        dot: 'bg-violet-500'
+      },
+      noble: {
+        name: 'Благородные (инертные) газы',
+        short: 'Благородные газы',
+        bg: 'bg-fuchsia-200 dark:bg-fuchsia-900/80',
+        border: 'border-fuchsia-500 dark:border-fuchsia-500',
+        text: 'text-fuchsia-950 dark:text-fuchsia-50',
+        badge: 'bg-fuchsia-600 text-white',
+        dot: 'bg-fuchsia-500'
+      },
+      lanthanide: {
+        name: 'Лантаноиды',
+        short: 'Лантаноиды',
+        bg: 'bg-lime-200 dark:bg-lime-900/75',
+        border: 'border-lime-500 dark:border-lime-500',
+        text: 'text-lime-950 dark:text-lime-50',
+        badge: 'bg-lime-600 text-white',
+        dot: 'bg-lime-500'
+      },
+      actinide: {
+        name: 'Актиноиды',
+        short: 'Актиноиды',
+        bg: 'bg-rose-200 dark:bg-rose-900/80',
+        border: 'border-rose-500 dark:border-rose-500',
+        text: 'text-rose-950 dark:text-rose-50',
+        badge: 'bg-rose-600 text-white',
+        dot: 'bg-rose-500'
+      }
+    };
+
+    // Опорные элементы-«маяки»
+    const BEACON_NUMBERS = [1, 2, 6, 7, 8, 11, 12, 13, 14, 17, 19, 20, 26, 29, 30, 47, 79, 80, 82, 92];
+
+    // Полный массив из 118 элементов:
+    // [z, symbol, nameRu, latinName, mass, period, group, col, row, category, state('s'|'l'|'g'), config, fact, life, mnemonic]
+    const RAW_ELEMENTS = [
+      [1,'H','Водород','Hydrogenium',1.008,1,1,1,1,'nonmetal','g','1s¹','Самый лёгкий и распространённый элемент Вселенной (75% всей барионной массы).','Вода (H₂O), ракетное топливо, солнце и звёзды.','H — «Hydro» (рождающий воду). Номер 1 — первый кирпичик Вселенной.'],
+      [2,'He','Гелий','Helium',4.003,1,18,18,1,'noble','g','1s²','Впервые открыт на Солнце по спектру раньше, чем на Земле. Не замерзает при нормальном давлении даже близ абсолютного нуля.','Воздушные шарики, охлаждение магнитов в аппаратах МРТ.','He — «Гелиос» (бог Солнца). Шарик с гелием летит вверх, как к Солнцу.'],
+      [3,'Li','Литий','Lithium',6.94,2,1,1,2,'alkali','s','[He] 2s¹','Самый лёгкий металл в мире — вдвое легче воды и режется ножом.','Аккумуляторы смартфонов, ноутбуков и электромобилей.','Li — «Литос» (камень). Камень-батарейка в твоём телефоне, весит 7.'],
+      [4,'Be','Бериллий','Beryllium',9.012,2,2,2,2,'alkaline','s','[He] 2s²','Очень лёгкий и жёсткий металл, прозрачный для рентгеновских лучей; входит в состав изумруда.','Окна рентгеновских трубок, космические телескопы (Джеймс Уэбб).','Be — Берилл / Изумруд. Сладкий на вкус («глиций»), но токсичный!'],
+      [5,'B','Бор','Borum',10.81,2,13,13,2,'metalloid','s','[He] 2s² 2p¹','Борная кислота — классический антисептик, а нитрид бора по твёрдости почти не уступает алмазу.','Боросиликатное термостойкое стекло, удобрения, бронежилеты.','B — Бор (лес из прочного стекла). Номер 5 — пятёрка за твёрдость.'],
+      [6,'C','Углерод','Carboneum',12.011,2,14,14,2,'nonmetal','s','[He] 2s² 2p²','Основа всей органической жизни на Земле; образует как мягкий графит, так и сверхтвёрдый алмаз.','Алмазы, грифель карандаша, все живые клетки, уголь, графен.','C — «Carbo» (уголь). 6 протонов, 6 нейтронов, 6 электронов = масса 12.'],
+      [7,'N','Азот','Nitrogenium',14.007,2,15,15,2,'nonmetal','g','[He] 2s² 2p³','Составляет 78% воздуха, которым мы дышим, но в чистом виде не поддерживает дыхание.','Воздух, белки и ДНК, жидкий азот (-196 °C), удобрения.','N — «Безжизненный» (от греч. a-zoe), хотя входит в каждую аминокислоту.'],
+      [8,'O','Кислород','Oxygenium',15.999,2,16,16,2,'nonmetal','g','[He] 2s² 2p⁴','Самый распространённый элемент в земной коре (47% по массе). Озон (O₃) защищает Землю от ультрафиолета.','Дыхание, горение, вода, окисление и ржавчина.','O — круглый как молекула газа. Номер 8, масса ровно вдвое больше — 16.'],
+      [9,'F','Фтор','Fluorum',18.998,2,17,17,2,'halogen','g','[He] 2s² 2p⁵','Самый агрессивный неметалл и чемпион по электроотрицательности — реагирует даже с благородными газами.','Зубная паста (фториды), тефлоновые сковородки, фреоны.','F — «Фтор — хищник», отбирает электроны у всех. Номер 9, масса 19.'],
+      [10,'Ne','Неон','Neon',20.180,2,18,18,2,'noble','g','[He] 2s² 2p⁶','При пропускании электрического тока светится ярким красно-оранжевым светом.','Неоновые вывески и рекламные трубки, криогеника.','Ne — «Новый» (Neon). Ровно 10-й элемент и масса ровно 20!'],
+      [11,'Na','Натрий','Natrium',22.990,3,1,1,3,'alkali','s','[Ne] 3s¹','Мягкий серебристый металл, который бурно взрывается при контакте с водой и хранится под слоем керосина.','Поваренная соль (NaCl), пищевая сода, уличные жёлтые фонари.','Na — от слова «натр» (сода). Номер 11 — две палочки соли.'],
+      [12,'Mg','Магний','Magnesium',24.305,3,2,2,3,'alkaline','s','[Ne] 3s²','Горит ослепительно ярким белым пламенем, которое невозможно потушить водой. Входит в центр молекулы хлорофилла.','Хлорофилл в листьях, лёгкие авиационные сплавы, фейерверки.','Mg — Магний = фотоМагний (яркая вспышка). 12 × 2 = масса 24.'],
+      [13,'Al','Алюминий','Aluminium',26.982,3,13,13,3,'post_transition','s','[Ne] 3s² 3p¹','Самый распространённый металл в земной коре; в XIX веке стоил дороже золота.','Фольга, банки для напитков, корпуса самолётов и ноутбуков.','Al — «крылатый металл». Номер 13 (чёртова дюжина, но приносит удачу авиации).'],
+      [14,'Si','Кремний','Silicium',28.085,3,14,14,3,'metalloid','s','[Ne] 3s² 3p²','Второй по распространённости элемент в земной коре после кислорода; главный материал цифровой эпохи.','Процессоры, микрочипы, солнечные батареи, песок и стекло.','Si — Silicon Valley (Кремниевая долина). 14 × 2 = 28.'],
+      [15,'P','Фосфор','Phosphorus',30.974,3,15,15,3,'nonmetal','s','[Ne] 3s² 3p³','Открыт алхимиком при выпаривании мочи; белый фосфор светится в темноте и самовоспламеняется на воздухе.','Кости и зубы (фосфат кальция), спичечные коробки, АТФ (энергия клеток).','P — «Светоносный» (Phosphoros). 15 — светится в темноте.'],
+      [16,'S','Сера','Sulfur',32.06,3,16,16,3,'nonmetal','s','[Ne] 3s² 3p⁴','Жёлтый хрупкий кристалл с вулканов; запах тухлых яиц даёт её соединение — сероводород (H₂S).','Спички, вулканизация резины шин, серная кислота, белок волос.','S — желтая как Солнце и вулканы. 16 × 2 = 32.'],
+      [17,'Cl','Хлор','Chlorum',35.45,3,17,17,3,'halogen','g','[Ne] 3s² 3p⁵','Ядовитый жёлто-зелёный газ с резким запахом, но в паре с натрием образует жизненно необходимую соль.','Обеззараживание воды в бассейнах, отбеливатели, поваренная соль.','Cl — единственная дробная масса в школьных задачах: 35.5!'],
+      [18,'Ar','Аргон','Argon',39.948,3,18,18,3,'noble','g','[Ne] 3s² 3p⁶','Третий по содержанию газ в воздухе (~0.93%); название переводится как «ленивый» за полную химическую пассивность.','Заполнение стеклопакетов и ламп накаливания, защитная среда при сварке.','Ar — «Аргон = ленивый», ему лень вступать в реакции. Масса ~40.'],
+      [19,'K','Калий','Kalium',39.098,4,1,1,4,'alkali','s','[Ar] 4s¹','Горит фиолетовым пламенем; необходим для работы сердца и передачи нервных импульсов.','Бананы, калийные удобрения, жидкое мыло.','K — «Kalium» (от араб. «аль-кали» — зола). Номер 19, масса 39.'],
+      [20,'Ca','Кальций','Calcium',40.078,4,2,2,4,'alkaline','s','[Ar] 4s²','Главный строительный материал скелета, раковин моллюсков, мрамора и мела.','Кости, зубы, мел, гипс, цемент, молоко и творог.','Ca — «Calx» (известняк). Номер 20, масса 20 × 2 = 40.'],
+      [21,'Sc','Скандий','Scandium',44.956,4,3,3,4,'transition','s','[Ar] 3d¹ 4s²','Предсказан Менделеевым как «экабор» за 8 лет до открытия; назван в честь Скандинавии.','Сверхлёгкие сплавы для велосипедных рам, бейсбольных бит и истребителей.','Sc — Скандинавия открывает ряд переходных металлов (№21).'],
+      [22,'Ti','Титан','Titanium',47.867,4,4,4,4,'transition','s','[Ar] 3d² 4s²','Прочный как сталь, но почти вдвое легче и абсолютно не отторгается человеческим телом.','Медицинские импланты, корпуса подводных лодок, диоксид титана в белой краске.','Ti — назван в честь Титанов за невероятную прочность и коррозионную стойкость.'],
+      [23,'V','Ванадий','Vanadium',50.942,4,5,5,4,'transition','s','[Ar] 3d³ 4s²','Назван в честь скандинавской богини красоты Ванадис за потрясающе яркие цвета его солей в растворе.','Сверхпрочная инструментальная сталь (гаечные ключи, оси автомобилей).','V — Vanadis (богиня красоты): его растворы бывают синими, зелёными, жёлтыми и фиолетовыми.'],
+      [24,'Cr','Хром','Chromium',51.996,4,6,6,4,'transition','s','[Ar] 3d⁵ 4s¹','Самый твёрдый чистый металл; его соли придают красный цвет рубину и зелёный — изумруду.','Нержавеющая сталь, хромированные детали авто, рубины.','Cr — «Хрома» (цвет). Без хрома сталь не станет нержавеющей!'],
+      [25,'Mn','Марганец','Manganum',54.938,4,7,7,4,'transition','s','[Ar] 3d⁵ 4s²','Без марганца невозможно выплавить качественную сталь и не работает фотосинтез у растений.','Марганцовка (KMnO₄), легирование рельсовой стали, батарейки.','Mn — марганцовка, знакомая с детства аптечка. Номер 25, масса 55.'],
+      [26,'Fe','Железо','Ferrum',55.845,4,8,8,4,'transition','s','[Ar] 3d⁶ 4s²','Главный металл цивилизации и ядра Земли; входит в гемоглобин и делает нашу кровь красной.','Сталь, чугун, гемоглобин крови, магниты, гвозди и мосты.','Fe — «Ferrum» (феррум -> ферма/железная дорога). Номер 26, масса 56.'],
+      [27,'Co','Кобальт','Cobaltum',58.933,4,9,9,4,'transition','s','[Ar] 3d⁷ 4s²','Название происходит от немецких горных духов «кобольдов»; даёт глубокий королевский синий цвет стеклу.','Синие пигменты, катоды литий-ионных батарей, витамин B₁₂.','Co — кобольд (гном), красящий стекло в насыщенный кобальтовый синий.'],
+      [28,'Ni','Никель','Niccolum',58.693,4,10,10,4,'transition','s','[Ar] 3d⁸ 4s²','Ферромагнетик (притягивается магнитом, как железо и кобальт); устойчив к коррозии.','Монеты, нержавейка, никель-металлгидридные аккумуляторы, струны гитар.','Ni — от «Kupfernickel» (медный дьявол). Триада магнитов: Fe (26), Co (27), Ni (28).'],
+      [29,'Cu','Медь','Cuprum',63.546,4,11,11,4,'transition','s','[Ar] 3d¹⁰ 4s¹','Один из первых металлов, освоенных человечеством; второй лучший проводник тока после серебра.','Электрические провода, трубы, бронза (сплав с оловом) и латунь (с цинком).','Cu — «Cuprum» (остров Кипр, где добывали медь). Номер 29, масса 64.'],
+      [30,'Zn','Цинк','Zincum',65.38,4,12,12,4,'transition','s','[Ar] 3d¹⁰ 4s²','Защищает железо от ржавчины (оцинковка) и критически важен для иммунитета человека.','Оцинкованные вёдра и крыши, латунь, мази для кожи, батарейки.','Zn — Номер 30, масса 65. Замыкает 4-й период переходных металлов.'],
+      [31,'Ga','Галлий','Gallium',69.723,4,13,13,4,'post_transition','s','[Ar] 3d¹⁰ 4s² 4p¹','Плавится прямо в руке при +29.8 °C! Предсказан Менделеевым как «экаалюминий».','Светодиоды (LED), высокочастотные транзисторы, розыгрыш с тающей ложкой.','Ga — Галлия (Франция). Металл, который превращается в лужицу на ладони.'],
+      [32,'Ge','Германий','Germanium',72.630,4,14,14,4,'metalloid','s','[Ar] 3d¹⁰ 4s² 4p²','Именно на германии были созданы самые первые транзисторы в истории электроники; предсказан Менделеевым («экасилиций»).','Инфракрасная оптика (тепловизоры), оптоволокно, полупроводники.','Ge — Германия. Третий триумф предсказаний Менделеева (после Ga и Sc).'],
+      [33,'As','Мышьяк','Arsenicum',74.922,4,15,15,4,'metalloid','s','[Ar] 3d¹⁰ 4s² 4p³','Знаменитый исторический яд, но в микродозах применяется в лечении некоторых видов лейкемии и в электронике.','Арсенид галлия (GaAs) для солнечных батарей космоса и СВЧ-чипов.','As — русское название «мышьяк» (травили мышей), лат. Arsenicum.'],
+      [34,'Se','Селен','Selenium',78.971,4,16,16,4,'nonmetal','s','[Ar] 3d¹⁰ 4s² 4p⁴','Меняет электропроводность под действием света — на этом основаны первые фотоэлементы и ксероксы.','Антиоксидант в организме (бразильские орехи), фотоэлементы, тонировка стекла.','Se — «Селена» (Луна) — открыт в паре с Теллуром (Земля).'],
+      [35,'Br','Бром','Bromum',79.904,4,17,17,4,'halogen','l','[Ar] 3d¹⁰ 4s² 4p⁵','Единственный неметалл, который при комнатной температуре является жидкостью (тёмно-бурой и вонючей).','Антипирены (огнезащита пластиков), лекарства, фотохимия.','Br — «Бромос» (зловоние). Запомни пару жидкостей: Бром (35) и Ртуть (80).'],
+      [36,'Kr','Криптон','Krypton',83.798,4,18,18,4,'noble','g','[Ar] 3d¹⁰ 4s² 4p⁶','Назван «скрытым», так как его трудно было выделить из воздуха; даёт яркий белый свет в лампах.','Мощные лампы маяков и аэропортов, эксимерные лазеры для коррекции зрения.','Kr — «Скрытый» (не путать с вымышленным криптонитом Супермена!).'],
+      [37,'Rb','Рубидий','Rubidium',85.468,5,1,1,5,'alkali','s','[Kr] 5s¹','Вспыхивает на воздухе и окрашивает пламя в тёмно-красный (рубиновый) цвет.','Атомные часы высокой точности (GPS/ГЛОНАСС), фотоэлементы.','Rb — «Rubidus» (тёмно-красный рубин).'],
+      [38,'Sr','Стронций','Strontium',87.62,5,2,2,5,'alkaline','s','[Kr] 5s²','Даёт самый насыщенный ярко-красный цвет в салютах и сигнальных ракетах.','Красные фейерверки, светящиеся в темноте краски.','Sr — шотландская деревня Строншиан; главный краситель красного салюта.'],
+      [39,'Y','Иттрий','Yttrium',88.906,5,3,3,5,'transition','s','[Kr] 4d¹ 5s²','Первый из четырёх элементов, названных в честь шведского городка Иттербю (вместе с Yb, Tb, Er).','Белые светодиоды, сверхпроводники, лазеры (YAG-лазеры).','Y — Иттербю (Швеция) — рекордсмен: 4 элемента названы в честь одного села!'],
+      [40,'Zr','Цирконий','Zirconium',91.224,5,4,4,5,'transition','s','[Kr] 4d² 5s²','Почти не поглощает нейтроны и не боится кислот; диоксид циркония заменяет алмазы и зубную эмаль.','Оболочки тепловыделяющих элементов АЭС, зубные коронки, фианиты.','Zr — Циркон. Идеальная броня для урановых стержней в ядерных реакторах.'],
+      [41,'Nb','Ниобий','Niobium',92.906,5,5,5,5,'transition','s','[Kr] 4d⁴ 5s¹','Назван в честь Ниобы — дочери Тантала, так как ниобий и тантал почти неразделимы в природе.','Сверхпроводящие магниты адронного коллайдера, жаропрочные сопла ракет.','Nb — дочь Тантала (Ta, №73): всегда идут рука об руку.'],
+      [42,'Mo','Молибден','Molybdenum',95.95,5,6,6,5,'transition','s','[Kr] 4d⁵ 5s¹','Очень тугоплавкий металл (плавится при 2623 °C); дисульфид молибдена — отличная сухая смазка.','Высокопрочные стали, смазки для двигателей, нити поддержки в лампах.','Mo — от греч. «молибдос» (похожий на свинец, т.к. его путали со свинцовым блеском).'],
+      [43,'Tc','Технеций','Technetium',98,5,7,7,5,'transition','s','[Kr] 4d⁵ 5s²','Первый искусственно синтезированный элемент (1937 г.) — в природе на Земле почти не встречается, все изотопы радиоактивны.','Медицинская диагностика (радиофармпрепараты для сканирования органов).','Tc — «Технетос» (искусственный). Самый лёгкий элемент без стабильных изотопов!'],
+      [44,'Ru','Рутений','Ruthenium',101.07,5,8,8,5,'transition','s','[Kr] 4d⁷ 5s¹','Единственный элемент таблицы, названный в честь России (Ruthenia — латинское название Руси); открыт Карлом Клаусом в Казани.','Катализаторы в химии, износостойкие электрические контакты, перья ручек.','Ru — Ruthenia (Россия). Номер 44 — два стульчика в Казани!'],
+      [45,'Rh','Родий','Rhodium',102.91,5,9,9,5,'transition','s','[Kr] 4d⁸ 5s¹','Один из самых дорогих драгоценных металлов в мире — дороже золота и платины; зеркально отражает свет.','Автомобильные катализаторы (очистка выхлопа), покрытие белого золота.','Rh — «Родон» (роза) — соли родия имеют красивый розовый оттенок.'],
+      [46,'Pd','Палладий','Palladium',106.42,5,10,10,5,'transition','s','[Kr] 4d¹⁰','Способен впитывать водород как губка — до 900 собственных объёмов газа!','Автомобильные нейтрализаторы, электроника, ювелирные сплавы.','Pd — назван в честь астероида Паллада. Губка для водорода.'],
+      [47,'Ag','Серебро','Argentum',107.87,5,11,11,5,'transition','s','[Kr] 4d¹⁰ 5s¹','Абсолютный чемпион среди всех металлов по электропроводности и теплопроводности; обладает бактерицидным действием.','Ювелирные изделия, электроконтакты, зеркала, солнечные панели.','Ag — «Argentum» (отсюда Аргентина — «серебряная страна»). Номер 47, масса 108.'],
+      [48,'Cd','Кадмий','Cadmium',112.41,5,12,12,5,'transition','s','[Kr] 4d¹⁰ 5s²','Мягкий токсичный металл; отлично поглощает нейтроны в ядерных реакторах.','Никель-кадмиевые аккумуляторы, стержни управления АЭС, жёлтые краски.','Cd — легкоплавкий сосед цинка и ртути по 12-й группе.'],
+      [49,'In','Индий','Indium',114.82,5,13,13,5,'post_transition','s','[Kr] 4d¹⁰ 5s² 5p¹','Мягкий металл, который при сгибании издаёт характерный «крик» (хруст кристаллов); оксид индия-олова прозрачен и проводит ток.','Сенсорные экраны смартфонов (ITO-слой), ЖК-дисплеи, легкоплавкие припои.','In — линия спектра цвета «индиго». Без него не работал бы ваш тачскрин!'],
+      [50,'Sn','Олово','Stannum',118.71,5,14,14,5,'post_transition','s','[Kr] 4d¹⁰ 5s² 5p²','На морозе ниже -13 °C белое олово рассыпается в серый порошок («оловянная чума» — погубила пуговицы армии Наполеона).','Припой для пайки электроники, белая жесть для консервных банок, бронза.','Sn — «Stannum». Круглый номер 50!'],
+      [51,'Sb','Сурьма','Stibium',121.76,5,15,15,5,'metalloid','s','[Kr] 4d¹⁰ 5s² 5p³','В отличие от большинства веществ, при затвердевании расширяется, поэтому идеально заполняет литейные формы.','Типографский шрифт, добавка в свинец аккумуляторов, огнезащита.','Sb — «Stibium» (древняя косметика для подводки глаз).'],
+      [52,'Te','Теллур','Tellurium',127.60,5,16,16,5,'metalloid','s','[Kr] 4d¹⁰ 5s² 5p⁴','Назван в честь Земли (Tellus); при попадании в организм придаёт дыханию сильный чесночный запах.','Перезаписываемые диски, солнечные батареи (CdTe), термоэлектрические генераторы.','Te — «Tellus» (Земля). Интересно: атомная масса Теллура (127.6) больше, чем у следующего Йода (126.9)!'],
+      [53,'I','Йод','Iodum',126.90,5,17,17,5,'halogen','s','[Kr] 4d¹⁰ 5s² 5p⁵','Тёмно-фиолетовые кристаллы, которые при нагревании сразу превращаются в фиолетовый пар (возгонка), минуя жидкость.','Спиртовой антисептик, гормоны щитовидной железы, йодированная соль.','I — «Иодес» (фиолетовый). Номер 53, масса 127.'],
+      [54,'Xe','Ксенон','Xenon',131.29,5,18,18,5,'noble','g','[Kr] 4d¹⁰ 5s² 5p⁶','Первый благородный газ, для которого получили химическое соединение (1962 г.); используется как топливо для космических ионных двигателей.','Ксеноновые фары автомобилей, наркоз в медицине, ионные двигатели спутников.','Xe — «Ксенос» (чужой/гость). Самый тяжёлый из стабильных инертных газов.'],
+      [55,'Cs','Цезий','Caesium',132.91,6,1,1,6,'alkali','s','[Xe] 6s¹','Золотистый металл, плавящийся при +28.5 °C; колебания атома цезия-133 задают мировой стандарт секунды.','Атомные часы (определение секунды), фотоэлементы.','Cs — «Caesius» (небесно-голубой по линии спектра). Главный хронометрист планеты.'],
+      [56,'Ba','Барий','Barium',137.33,6,2,2,6,'alkaline','s','[Xe] 6s²','Сульфат бария нерастворим и не пропускает рентген, поэтому его пьют («бариевая каша») при рентгене желудка.','Зелёный цвет в салютах, рентгенография ЖКТ, буровые растворы.','Ba — «Барис» (тяжёлый). Зелёный огонь фейерверков!'],
+      [57,'La','Лантан','Lanthanum',138.91,6,3,3,8,'lanthanide','s','[Xe] 5d¹ 6s²','Родоначальник семейства из 15 лантаноидов; название переводится как «скрытый».','Линзы фотообъективов, аккумуляторы гибридных автомобилей (Toyota Prius).','La — открывает нижний первый этаж таблицы (лантаноиды, №57–71).'],
+      [58,'Ce','Церий','Cerium',140.12,6,3,4,8,'lanthanide','s','[Xe] 4f¹ 5d¹ 6s²','Самый распространённый из редкоземельных металлов; при трении даёт яркие искры.','Кремни для зажигалок (ферроцерий), полировка линз, катализаторы.','Ce — назван в честь карликовой планеты Церера. Искры из зажигалки!'],
+      [59,'Pr','Празеодим','Praseodymium',140.91,6,3,5,8,'lanthanide','s','[Xe] 4f³ 6s²','Окрашивает стекло в нежно-зелёный цвет и входит в состав сверхмощных неодимовых магнитов.','Защитные очки стеклодувов и сварщиков, авиационные сплавы.','Pr — «зелёный близнец» (был выделен при разделении элемента дидима на Pr и Nd).'],
+      [60,'Nd','Неодим','Neodymium',144.24,6,3,6,8,'lanthanide','s','[Xe] 4f⁴ 6s²','Основа самых мощных постоянных магнитов в мире (неодим-железо-бор).','Наушники, динамики, жёсткие диски, ветрогенераторы, мощные магниты.','Nd — «новый близнец». Если в руке суперсильный серебристый магнит — это Неодим (№60).'],
+      [61,'Pm','Прометий','Promethium',145,6,3,7,8,'lanthanide','s','[Xe] 4f⁵ 6s²','Единственный полностью радиоактивный элемент среди всех лантаноидов; назван в честь Прометея, принёсшего огонь.','Миниатюрные атомные батарейки для космоса и кардиостимуляторов.','Pm — Прометей: светится в темноте за счёт радиации.'],
+      [62,'Sm','Самарий','Samarium',150.36,6,3,8,8,'lanthanide','s','[Xe] 4f⁶ 6s²','Первый элемент в истории, названный в честь человека — русского горного инженера Василия Самарского-Быховца.','Самарий-кобальтовые магниты, работающие при экстремальной жаре.','Sm — Урал, инженер Самарский: первый элемент с «человеческим» именем!'],
+      [63,'Eu','Европий','Europium',151.96,6,3,9,8,'lanthanide','s','[Xe] 4f⁷ 6s²','Светится ярким красным цветом под ультрафиолетом, поэтому используется для защиты банкнот евро от подделок.','Люминофоры экранов, защита банкнот евро, энергосберегающие лампы.','Eu — Европа: проверяешь купюру евро под УФ-лампой — видишь свечение Европия.'],
+      [64,'Gd','Гадолиний','Gadolinium',157.25,6,3,10,8,'lanthanide','s','[Xe] 4f⁷ 5d¹ 6s²','Обладает уникальными магнитными свойствами; препараты гадолиния вводят внутривенно как контраст при МРТ.','Контрастное вещество для МРТ, защита ядерных реакторов.','Gd — финский химик Юхан Гадолин. Главный помощник при МРТ-диагностике.'],
+      [65,'Tb','Тербий','Terbium',158.93,6,3,11,8,'lanthanide','s','[Xe] 4f⁹ 6s²','Даёт ярко-зелёное свечение в люминофорах экранов и энергосберегающих ламп.','Зелёный люминофор дисплеев, магнитострикционные сплавы.','Tb — второй элемент из шведского села Иттербю.'],
+      [66,'Dy','Диспрозий','Dysprosium',162.50,6,3,12,8,'lanthanide','s','[Xe] 4f¹⁰ 6s²','Название означает «труднодоступный»; повышает термостойкость неодимовых магнитов.','Электродвигатели электрокаров, ветряные турбины.','Dy — «Труднодоступный»: 30 раз переоткрывался и очищался до получения в чистом виде.'],
+      [67,'Ho','Гольмий','Holmium',164.93,6,3,13,8,'lanthanide','s','[Xe] 4f¹¹ 6s²','Обладает самым высоким магнитным моментом среди всех природных элементов таблицы.','Концентраторы сверхсильных магнитных полей, медицинские лазеры.','Ho — Holmia (Стокгольм). Чемпион по намагничиванию.'],
+      [68,'Er','Эрбий','Erbium',167.26,6,3,14,8,'lanthanide','s','[Xe] 4f¹² 6s²','Ионы эрбия усиливают световой сигнал прямо внутри оптоволоконных кабелей интернета.','Оптоволоконные усилители связи, розовое стекло, косметологические лазеры.','Er — третий элемент из села Иттербю. Ускоряет твой интернет по оптоволокну!'],
+      [69,'Tm','Тулий','Thulium',168.93,6,3,15,8,'lanthanide','s','[Xe] 4f¹³ 6s²','Самый редкий из всех стабильных лантаноидов; назван в честь мифического северного острова Туле.','Портативные рентгеновские аппараты, хирургические лазеры.','Tm — край света Туле. Редчайший стабильный редкоземельный металл.'],
+      [70,'Yb','Иттербий','Ytterbium',173.05,6,3,16,8,'lanthanide','s','[Xe] 4f¹⁴ 6s²','Четвёртый элемент из шведского Иттербю; используется в сверхточных оптических атомных часах.','Волоконные лазеры, атомные часы будущего, сейсмодатчики.','Yb — четвёртый «выпускник» села Иттербю (Y, Tb, Er, Yb).'],
+      [71,'Lu','Лютеций','Lutetium',174.97,6,3,17,8,'lanthanide','s','[Xe] 4f¹⁴ 5d¹ 6s²','Самый тяжёлый, твёрдый и дорогой из лантаноидов; назван в честь Лютеции (древнего Парижа).','Детекторы ПЭТ-томографов в медицине, катализаторы нефтепереработки.','Lu — Лютеция (Париж). Замыкает ряд лантаноидов (№71).'],
+      [72,'Hf','Гафний','Hafnium',178.49,6,4,4,6,'transition','s','[Xe] 4f¹⁴ 5d² 6s²','Химический близнец циркония, но, в отличие от него, жадно поглощает нейтроны.','Регулирующие стержни ядерных реакторов, затворы современных микропроцессоров.','Hf — Hafnia (Копенгаген). Полный антипод циркония в ядерной энергетике.'],
+      [73,'Ta','Тантал','Tantalum',180.95,6,5,5,6,'transition','s','[Xe] 4f¹⁴ 5d³ 6s²','Не растворяется даже в «царской водке» (смеси кислот); назван в честь героя мифов Тантала.','Микроконденсаторы в каждом смартфоне, хирургические пластины и нити.','Ta — Тантал: не боится ни кислот, ни тканей человеческого тела.'],
+      [74,'W','Вольфрам','Wolframium',183.84,6,6,6,6,'transition','s','[Xe] 4f¹⁴ 5d⁴ 6s²','Абсолютный чемпион по температуре плавления среди всех металлов: +3422 °C!','Нити ламп накаливания, сверла и резцы, бронебойные сердечники.','W — Wolfram (волчья пена). Буква W напоминает спираль лампочки накаливания!'],
+      [75,'Re','Рений','Rhenium',186.21,6,7,7,6,'transition','s','[Xe] 4f¹⁴ 5d⁵ 6s²','Последний открытый в природе стабильный элемент (1925 г.); один из самых плотных и тугоплавких металлов.','Лопатки турбин реактивных двигателей, катализаторы высокооктанового бензина.','Re — река Рейн. Делает реактивные двигатели устойчивыми к адскому жару.'],
+      [76,'Os','Осмий','Osmium',190.23,6,8,8,6,'transition','s','[Xe] 4f¹⁴ 5d⁶ 6s²','Самое плотное вещество на Земле: 22.59 г/см³ — кубик осмия размером со спичечный коробок весит около 450 г!','Сверхизносостойкие узлы приборов, перья элитных ручек.','Os — «Осме» (запах, т.к. его оксид резко пахнет). Чемпион Вселенной по плотности!'],
+      [77,'Ir','Иридий','Iridium',192.22,6,9,9,6,'transition','s','[Xe] 4f¹⁴ 5d⁷ 6s²','Самый коррозионностойкий металл; тонкий слой иридия в земной коре доказал падение астероида, погубившего динозавров.','Свечи зажигания премиум-класса, тигли, эталон метра и килограмма (сплав с Pt).','Ir — «Ирида» (богиня радуги). Привет из космоса от астероида динозавров!'],
+      [78,'Pt','Платина','Platinum',195.08,6,10,10,6,'transition','s','[Xe] 4f¹⁴ 5d⁹ 6s¹','Конкистадоры считали её «недозрелым серебром» (platina — серебришко) и топили в море, а сегодня она ценнейший катализатор.','Автомобильные катализаторы, ювелирные украшения, противоопухолевые препараты.','Pt — «Platina» (маленькое серебро). Номер 78, перед золотом (79).'],
+      [79,'Au','Золото','Aurum',196.97,6,11,11,6,'transition','s','[Xe] 4f¹⁴ 5d¹⁰ 6s¹','Не тускнеет тысячелетиями; из 1 грамма золота можно вытянуть проволоку длиной более 3 километров.','Ювелирные изделия, контакты микросхем, отражающий слой скафандров космонавтов.','Au — «Aurum» (утренняя заря). Номер 79, масса 197 — запомни 79 → 197!'],
+      [80,'Hg','Ртуть','Hydrargyrum',200.59,6,12,12,6,'transition','l','[Xe] 4f¹⁴ 5d¹⁰ 6s²','Единственный металл, жидкий при комнатной температуре; пары ртути крайне ядовиты.','Ртутные термометры (старые), люминесцентные лампы, барометры.','Hg — «Hydrargyrum» (жидкое серебро). Ровно 80-й номер и масса ~200!'],
+      [81,'Tl','Таллий','Thallium',204.38,6,13,13,6,'post_transition','s','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p¹','Открыт по ярко-зелёной спектральной линии («зелёная ветвь»); крайне токсичный тяжёлый металл.','Инфракрасная оптика, высокотемпературные сверхпроводники.','Tl — «Таллос» (зелёная ветвь). Опасный тяжёлый металл рядом со свинцом.'],
+      [82,'Pb','Свинец','Plumbum',207.2,6,14,14,6,'post_transition','s','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²','Тяжёлый, мягкий и легкоплавкий металл; надёжно поглощает радиацию и рентгеновские лучи.','Автомобильные аккумуляторы, защитные фартуки в рентген-кабинетах, грузила.','Pb — «Plumbum» (отсюда «пломба» и английское «plumber» — водопроводчик). Номер 82, масса 207.'],
+      [83,'Bi','Висмут','Bismuthum',208.98,6,15,15,6,'post_transition','s','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p³','Самый тяжёлый практически стабильный элемент; образует потрясающие радужные ступенчатые кристаллы.','Лекарства от язвы желудка, легкоплавкие предохранители, косметика с перламутром.','Bi — радужные кристаллы-лесенки; при застывании расширяется, как вода и сурьма.'],
+      [84,'Po','Полоний','Polonium',209,6,16,16,6,'metalloid','s','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁴','Открыт Марией и Пьером Кюри в 1898 году и назван в честь родины Марии — Польши; мощный альфа-излучатель.','Источники тепла в советских «Луноходах», снятие статического электричества.','Po — Polonia (Польша, Мария Кюри). Номер 84.'],
+      [85,'At','Астат','Astatine',210,6,17,17,6,'halogen','s','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁵','Самый редкий природный элемент в земной коре — во всей планете его меньше одного грамма!','Перспективная таргетная альфа-терапия в онкологии.','At — «Астатос» (неустойчивый). Самый редкий естественный житель Земли.'],
+      [86,'Rn','Радон','Radon',222,6,18,18,6,'noble','g','[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁶','Тяжёлый радиоактивный благородный газ без запаха, выделяющийся из гранитных пород и накапливающийся в подвалах.','Радоновые ванны (в микродозах), геологический индикатор землетрясений.','Rn — продукт распада Радия. Единственный радиоактивный газ в главной таблице.'],
+      [87,'Fr','Франций','Francium',223,7,1,1,7,'alkali','s','[Rn] 7s¹','Самый активный металл с наибольшим радиусом атома; период полураспада всего 22 минуты.','Только фундаментальные научные исследования в физике атома.','Fr — Франция (открыт Маргаритой Перей). Король металлических свойств в левом нижнем углу!'],
+      [88,'Ra','Радий','Radium',226,7,2,2,7,'alkaline','s','[Rn] 7s²','Открыт супругами Кюри; светится в темноте голубоватым светом за счёт собственной радиоактивности.','Исторически — светящиеся стрелки часов (позже запрещено из-за радиации).','Ra — «Radius» (луч). Знаменитое открытие Марии и Пьера Кюри.'],
+      [89,'Ac','Актиний','Actinium',227,7,3,3,9,'actinide','s','[Rn] 6d¹ 7s²','Родоначальник семейства из 15 актиноидов; все элементы этого ряда радиоактивны.','Источники нейтронов, радиоиммунотерапия.','Ac — «Актис» (луч). Открывает нижний второй этаж таблицы (актиноиды, №89–103).'],
+      [90,'Th','Торий','Thorium',232.04,7,3,4,9,'actinide','s','[Rn] 6d² 7s²','Назван в честь скандинавского бога грома Тора; в земной коре его в 3 раза больше, чем урана.','Перспективное безопасное ядерное топливо будущего, легирование вольфрама.','Th — бог Тор. Огромный запас ядерной энергии на будущее.'],
+      [91,'Pa','Протактиний','Protactinium',231.04,7,3,5,9,'actinide','s','[Rn] 5f² 6d¹ 7s²','Редкий и крайне радиоактивный металл, при распаде превращающийся в актиний («родитель актиния»).','Радиоизотопное датирование древних морских отложений.','Pa — «Прото-актиний» (предшественник актиния).'],
+      [92,'U','Уран','Uranium',238.03,7,3,6,9,'actinide','s','[Rn] 5f³ 6d¹ 7s²','Самый тяжёлый элемент, встречающийся в природе в заметных количествах; главное топливо атомной энергетики.','Атомные электростанции, атомные ледоколы, урановое стекло.','U — планета Уран. Номер 92, масса 238 — главный элемент ядерной энергетики.'],
+      [93,'Np','Нептуний','Neptunium',237,7,3,7,9,'actinide','s','[Rn] 5f⁴ 6d¹ 7s²','Первый синтезированный трансурановый элемент (1940 г.); назван в честь планеты Нептун, следующей за Ураном.','Детекторы быстрых нейтронов, получение плутония-238.','Np — Уран (92) → Нептун (93) → Плутон (94): порядок планет Солнечной системы!'],
+      [94,'Pu','Плутоний','Plutonium',244,7,3,8,9,'actinide','s','[Rn] 5f⁶ 7s²','Обеспечивает энергией дальние космические аппараты («Вояджер», марсоход «Curiosity») десятилетиями.','РИТЭГи для марсоходов и зондов, ядерное топливо (МОКС).','Pu — планета Плутон. Батарейка марсоходов на краю Солнечной системы.'],
+      [95,'Am','Америций','Americium',243,7,3,9,9,'actinide','s','[Rn] 5f⁷ 7s²','Единственный искусственный трансурановый элемент, который есть во многих домах — внутри ионизационных датчиков дыма!','Бытовые датчики дыма, промышленные толщиномеры.','Am — Америка. Искусственный элемент №95 на страже пожарной безопасности.'],
+      [96,'Cm','Кюрий','Curium',247,7,3,10,9,'actinide','s','[Rn] 5f⁷ 6d¹ 7s²','Назван в честь Марии и Пьера Кюри; настолько радиоактивен, что светится красным в темноте и сам нагревается.','Альфа-спектрометры на марсоходах для анализа состава грунта.','Cm — супруги Кюри (номер 96).'],
+      [97,'Bk','Берклий','Berkelium',247,7,3,11,9,'actinide','s','[Rn] 5f⁹ 7s²','Синтезирован в Университете Калифорнии в Беркли; использовался как мишень для открытия теннессина (117).','Синтез сверхтяжёлых элементов.','Bk — город Беркли (США).'],
+      [98,'Cf','Калифорний','Californium',251,7,3,12,9,'actinide','s','[Rn] 5f¹⁰ 7s²','Один из самых дорогих материалов на Земле (миллионы долларов за грамм); мощный источник нейтронов.','Запуск ядерных реакторов, поиск нефти и золота в скважинах, лечение опухолей.','Cf — штат Калифорния. Один миллиграмм излучает 170 миллионов нейтронов в минуту!'],
+      [99,'Es','Эйнштейний','Einsteinium',252,7,3,13,9,'actinide','s','[Rn] 5f¹¹ 7s²','Впервые обнаружен в радиоактивном пепле после испытания первой термоядерной бомбы в 1952 году.','Фундаментальная ядерная химия.','Es — Альберт Эйнштейн (№99).'],
+      [100,'Fm','Фермий','Fermium',257,7,3,14,9,'actinide','s','[Rn] 5f¹² 7s²','Назван в честь физика Энрико Ферми; последний элемент, который можно получить облучением нейтронами в реакторе.','Научные исследования.','Fm — Энрико Ферми. Круглый юбилейный номер 100!'],
+      [101,'Md','Менделевий','Mendelevium',258,7,3,15,9,'actinide','s','[Rn] 5f¹³ 7s²','Назван в честь создателя периодической таблицы Дмитрия Ивановича Менделеева (1955 г.).','Синтезирован буквально по одному атому за раз (всего 17 атомов при открытии!).','Md — Д. И. Менделеев (№101).'],
+      [102,'No','Нобелий','Nobelium',259,7,3,16,9,'actinide','s','[Rn] 5f¹⁴ 7s²','Назван в честь Альфреда Нобеля — изобретателя динамита и учредителя Нобелевской премии.','Ядерная физика.','No — Альфред Нобель (№102).'],
+      [103,'Lr','Лоуренсий','Lawrencium',266,7,3,17,9,'actinide','s','[Rn] 5f¹⁴ 7s² 7p¹','Назван в честь Эрнеста Лоуренса — изобретателя циклотрона; замыкает ряд актиноидов.','Ядерная физика.','Lr — Эрнест Лоуренс. Последний в ряду актиноидов (№103).'],
+      [104,'Rf','Резерфордий','Rutherfordium',267,7,4,4,7,'transition','s','[Rn] 5f¹⁴ 6d² 7s²','Назван в честь Эрнеста Резерфорда, открывшего атомное ядро; первый трансактиноидный элемент.','Сверхтяжёлая химия.','Rf — Эрнест Резерфорд (№104).'],
+      [105,'Db','Дубний','Dubnium',268,7,5,5,7,'transition','s','[Rn] 5f¹⁴ 6d³ 7s²','Назван в честь подмосковного наукограда Дубна (ОИЯИ) — мировой столицы синтеза сверхтяжёлых элементов.','Фундаментальная ядерная физика.','Db — город Дубна (№105).'],
+      [106,'Sg','Сиборгий','Seaborgium',269,7,6,6,7,'transition','s','[Rn] 5f¹⁴ 6d⁴ 7s²','Первый элемент, названный в честь живого человека — американского химика Гленна Сиборга.','Научные эксперименты.','Sg — Гленн Сиборг (№106), открывший 10 элементов.'],
+      [107,'Bh','Борий','Bohrium',270,7,7,7,7,'transition','s','[Rn] 5f¹⁴ 6d⁵ 7s²','Назван в честь датского физика Нильса Бора, создавшего квантовую модель атома.','Научные исследования.','Bh — Нильс Бор (№107).'],
+      [108,'Hs','Хассий','Hassium',277,7,8,8,7,'transition','s','[Rn] 5f¹⁴ 6d⁶ 7s²','Назван в честь немецкой земли Гессен (Дармштадт), где был впервые синтезирован.','Ядерная физика.','Hs — земля Гессен в Германии (№108).'],
+      [109,'Mt','Мейтнерий','Meitnerium',278,7,9,9,7,'transition','s','[Rn] 5f¹⁴ 6d⁷ 7s²','Назван в честь австрийского физика Лизы Мейтнер, объяснившей деление атомного ядра.','Ядерная физика.','Mt — Лиза Мейтнер (№109).'],
+      [110,'Ds','Дармштадтий','Darmstadtium',281,7,10,10,7,'transition','s','[Rn] 5f¹⁴ 6d⁸ 7s²','Назван в честь города Дармштадт (Германия), центра исследований тяжёлых ионов GSI.','Научные исследования.','Ds — Дармштадт (№110).'],
+      [111,'Rg','Рентгений','Roentgenium',282,7,11,11,7,'transition','s','[Rn] 5f¹⁴ 6d⁹ 7s²','Назван в честь Вильгельма Конрада Рентгена, открывшего X-лучи.','Научные исследования.','Rg — Рентген (№111 — три единички, как рентгеновский снимок костей).'],
+      [112,'Cn','Коперниций','Copernicium',285,7,12,12,7,'transition','s','[Rn] 5f¹⁴ 6d¹⁰ 7s²','Назван в честь Николая Коперника; по расчётам релятивистских эффектов может вести себя почти как газ!','Научные исследования.','Cn — Николай Коперник (№112).'],
+      [113,'Nh','Нихоний','Nihonium',286,7,13,13,7,'post_transition','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p¹','Первый элемент, открытый в Азии — японскими учёными из института RIKEN («Нихон» — Япония).','Научные исследования.','Nh — Nihon (Япония, №113).'],
+      [114,'Fl','Флеровий','Flerovium',289,7,14,14,7,'post_transition','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p²','Синтезирован в Дубне и назван в честь советского физика-ядерщика Георгия Флёрова.','Поиск «острова стабильности» сверхтяжёлых ядер.','Fl — Георгий Флёров, основатель лаборатории в Дубне (№114).'],
+      [115,'Mc','Московий','Moscovium',290,7,15,15,7,'post_transition','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p³','Синтезирован в Дубне и назван в честь Московской области.','Фундаментальная ядерная физика.','Mc — Московская область (№115).'],
+      [116,'Lv','Ливерморий','Livermorium',293,7,16,16,7,'post_transition','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁴','Назван в честь Ливерморской национальной лаборатории (США), сотрудничавшей с Дубной.','Научные исследования.','Lv — Ливермор (№116).'],
+      [117,'Ts','Теннессин','Tennessine',294,7,17,17,7,'halogen','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁵','Предпоследний элемент таблицы, названный в честь штата Теннесси (Ок-Риджская лаборатория).','Научные исследования.','Ts — штат Теннесси (№117, в группе галогенов).'],
+      [118,'Og','Оганесон','Oganesson',294,7,18,18,7,'noble','s','[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶','Завершает 7-й период таблицы; назван в честь академика Юрия Оганесяна при его жизни.','Самый тяжёлый синтезированный элемент в истории науки (№118).','Og — академик Юрий Оганесян (Дубна). Финальная точка 7-го периода (№118)!']
+    ];
+
+    const ELEMENTS = RAW_ELEMENTS.map(e => ({
+      z: e[0],
+      symbol: e[1],
+      name: e[2],
+      latin: e[3],
+      mass: e[4],
+      period: e[5],
+      group: e[6],
+      col: e[7],
+      row: e[8],
+      category: e[9],
+      state: e[10],
+      config: e[11],
+      fact: e[12],
+      life: e[13],
+      mnemonic: e[14]
+    }));
+
+    const ELEMENTS_BY_Z = Object.fromEntries(ELEMENTS.map(el => [el.z, el]));
+
+    /**
+     * ============================================================================
+     * 2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ И ЛОКАЛЬНОЕ СОХРАНЕНИЕ (localStorage)
+     * ============================================================================
+     */
+    const STORAGE_KEY = 'mendeleev_pro_state_v1';
+
+    const defaultState = {
+      theme: 'light',
+      activeTab: 'table',
+      stats: {
+        // { [z]: { correct: number, wrong: number, streak: number, lastSeen: number } }
+        elements: {},
+        totalAnswered: 0,
+        totalCorrect: 0,
+        currentStreak: 0,
+        bestStreak: 0
+      },
+      customMnemonics: [
+        { z: 79, text: 'Au = АУ! Нашёл слиток золота в лесу — закричал «АУ!» (№79, масса 197).' },
+        { z: 80, text: 'Hg = Гидраргирум — «жидкое серебро». Ровно 80-й номер и масса 200!' },
+        { z: 26, text: 'Fe = Феррум. Железный человек (Iron Man) носит костюм 26-й модели весом 56 кг.' }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultState),
+          ...parsed,
+          stats: {
+            ...structuredClone(defaultState.stats),
+            ...(parsed.stats || {}),
+            elements: (parsed.stats && parsed.stats.elements) || {}
+          },
+          customMnemonics: Array.isArray(parsed.customMnemonics) ? parsed.customMnemonics : structuredClone(defaultState.customMnemonics)
+        };
+      } catch (e) {
+        return structuredClone(defaultState);
+      }
+    }
+
+    let appState = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('Не удалось сохранить в localStorage:', e);
+      }
+      updateHeaderMetrics();
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      const content = document.getElementById('toast-content');
+      content.textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-3');
+      }, 2600);
+    }
+
+    // Проверка статусов элемента
+    function getElementStatus(z) {
+      const rec = appState.stats.elements[z];
+      if (!rec) return 'unseen';
+      if (rec.wrong > 0 && rec.streak < 2) return 'mistake';
+      if (rec.correct >= 1 && rec.streak >= 1) return 'mastered';
+      return 'seen';
+    }
+
+    function updateHeaderMetrics() {
+      let masteredCount = 0;
+      for (const el of ELEMENTS) {
+        if (getElementStatus(el.z) === 'mastered') masteredCount++;
+      }
+      document.getElementById('header-mastered').textContent = `${masteredCount}/118`;
+      document.getElementById('header-streak').textContent = `🔥 ${appState.stats.currentStreak}`;
+    }
+
+    /**
+     * ============================================================================
+     * 3. ТЕМА И НАВИГАЦИЯ ПО ВКЛАДКАМ
+     * ============================================================================
+     */
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const icon = document.getElementById('theme-icon');
+      if (theme === 'dark') {
+        html.classList.add('dark');
+        icon.textContent = '☀️';
+      } else {
+        html.classList.remove('dark');
+        icon.textContent = '🌙';
+      }
+    }
+
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(appState.theme);
+      saveState();
+    });
+
+    function switchTab(tabId) {
+      appState.activeTab = tabId;
+      saveState();
+
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const activePanel = document.getElementById(`tab-${tabId}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isTarget = btn.dataset.tab === tabId;
+        if (isTarget) {
+          btn.className = 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 bg-indigo-600 text-white shadow-sm';
+        } else {
+          btn.className = 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+        }
+      });
+
+      if (tabId === 'trainer' && !trainerState.currentElement) {
+        nextTrainerElement();
+      }
+      if (tabId === 'memory') {
+        renderCategoryProgress();
+        renderMnemonicsList();
+        if (!blitzState.current) nextBlitzQuestion();
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    /**
+     * ============================================================================
+     * 4. ВКЛАДКА 1: ИНТЕРАКТИВНАЯ ТАБЛИЦА МЕНДЕЛЕЕВА И МОДАЛЬНАЯ КАРТОЧКА
+     * ============================================================================
+     */
+    let activeCategoryFilter = 'all';
+
+    function renderLegend() {
+      const container = document.getElementById('category-legend');
+      const allBtn = `
+        <button data-cat="all" class="cat-chip px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${activeCategoryFilter === 'all' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-transparent' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">
+          Все (118)
+        </button>`;
+      const chips = Object.entries(CATEGORIES).map(([key, cat]) => {
+        const active = activeCategoryFilter === key;
+        return `
+          <button data-cat="${key}" class="cat-chip px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-all ${active ? 'ring-2 ring-indigo-500 font-bold ' + cat.bg + ' ' + cat.border + ' ' + cat.text : cat.bg + ' ' + cat.border + ' ' + cat.text + ' opacity-85 hover:opacity-100'}">
+            <span class="w-2 h-2 rounded-full ${cat.dot}"></span>
+            ${cat.short}
+          </button>`;
+      }).join('');
+      container.innerHTML = allBtn + chips;
+
+      container.querySelectorAll('.cat-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          activeCategoryFilter = chip.dataset.cat;
+          renderLegend();
+          applyTableFilters();
+        });
+      });
+    }
+
+    function createElementTileHTML(el) {
+      const cat = CATEGORIES[el.category];
+      const stateColor = el.state === 'g' ? 'text-rose-600 dark:text-rose-400' : (el.state === 'l' ? 'text-blue-600 dark:text-blue-400' : '');
+      const status = getElementStatus(el.z);
+      const statusDot = status === 'mastered'
+        ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Изучено"></span>'
+        : (status === 'mistake' ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Были ошибки"></span>' : '');
+
+      const gridRow = el.row <= 7 ? el.row : (el.row - 7);
+      const gridCol = el.col;
+
+      return `
+        <button
+          data-z="${el.z}"
+          style="grid-column: ${gridCol}; grid-row: ${gridRow};"
+          class="element-tile relative text-left p-1.5 rounded-xl border ${cat.bg} ${cat.border} ${cat.text} flex flex-col justify-between min-h-[64px] shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          title="${el.z}. ${el.name} (${el.symbol}) — ${el.mass}"
+        >
+          <div class="flex items-center justify-between w-full text-[10px] font-mono leading-none opacity-80">
+            <span>${el.z}</span>
+            <span class="flex items-center gap-0.5">${statusDot}${el.mass}</span>
+          </div>
+          <div class="font-extrabold text-base sm:text-lg leading-tight tracking-tight font-mono ${stateColor}">
+            ${el.symbol}
+          </div>
+          <div class="text-[9.5px] font-medium truncate w-full opacity-90 leading-tight">
+            ${el.name}
+          </div>
+        </button>
+      `;
+    }
+
+    function renderPeriodicTable() {
+      const mainGrid = document.getElementById('main-grid');
+      const fblockGrid = document.getElementById('fblock-grid');
+
+      const mainElements = ELEMENTS.filter(e => e.row <= 7);
+      const fElements = ELEMENTS.filter(e => e.row > 7);
+
+      // Плейсхолдеры для 57-71 и 89-103 в основной сетке
+      const placeholders = `
+        <div style="grid-column: 3; grid-row: 6;" class="p-1.5 rounded-xl border border-dashed border-pink-300 dark:border-pink-800 bg-pink-50/50 dark:bg-pink-950/30 text-pink-800 dark:text-pink-200 flex flex-col items-center justify-center text-center text-[10px] font-semibold">
+          <span>57–71</span>
+          <span class="text-[9px] opacity-80">Лантаноиды</span>
+        </div>
+        <div style="grid-column: 3; grid-row: 7;" class="p-1.5 rounded-xl border border-dashed border-fuchsia-300 dark:border-fuchsia-800 bg-fuchsia-50/50 dark:bg-fuchsia-950/30 text-fuchsia-800 dark:text-fuchsia-200 flex flex-col items-center justify-center text-center text-[10px] font-semibold">
+          <span>89–103</span>
+          <span class="text-[9px] opacity-80">Актиноиды</span>
+        </div>
+      `;
+
+      const fLabels = `
+        <div style="grid-column: 1 / span 2; grid-row: 1;" class="flex items-center justify-end pr-2 text-xs font-bold text-pink-700 dark:text-pink-300">
+          Лантаноиды →
+        </div>
+        <div style="grid-column: 1 / span 2; grid-row: 2;" class="flex items-center justify-end pr-2 text-xs font-bold text-fuchsia-700 dark:text-fuchsia-300">
+          Актиноиды →
+        </div>
+      `;
+
+      mainGrid.innerHTML = mainElements.map(createElementTileHTML).join('') + placeholders;
+      fblockGrid.innerHTML = fLabels + fElements.map(createElementTileHTML).join('');
+
+      document.querySelectorAll('.element-tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          const z = Number(tile.dataset.z);
+          openElementModal(z);
+        });
+      });
+
+      applyTableFilters();
+    }
+
+    function applyTableFilters() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const period = document.getElementById('filter-period').value;
+      const group = document.getElementById('filter-group').value;
+      const highlight = document.getElementById('highlight-mode').value;
+
+      document.getElementById('clear-search').classList.toggle('hidden', !q);
+
+      const nonmetalCats = ['nonmetal', 'halogen', 'noble'];
+
+      document.querySelectorAll('.element-tile').forEach(tile => {
+        const el = ELEMENTS_BY_Z[Number(tile.dataset.z)];
+        let matchesFilter = true;
+
+        if (activeCategoryFilter !== 'all' && el.category !== activeCategoryFilter) matchesFilter = false;
+        if (period !== 'all' && String(el.period) !== period) matchesFilter = false;
+        if (group !== 'all' && String(el.group) !== group) matchesFilter = false;
+        if (q) {
+          const hit = el.name.toLowerCase().includes(q)
+            || el.symbol.toLowerCase().includes(q)
+            || String(el.z) === q
+            || el.latin.toLowerCase().includes(q)
+            || el.fact.toLowerCase().includes(q);
+          if (!hit) matchesFilter = false;
+        }
+
+        let matchesHighlight = true;
+        if (highlight !== 'none') {
+          if (highlight === 'mistakes') matchesHighlight = getElementStatus(el.z) === 'mistake';
+          else if (highlight === 'mastered') matchesHighlight = getElementStatus(el.z) === 'mastered';
+          else if (highlight === 'metals') matchesHighlight = !nonmetalCats.includes(el.category) && el.category !== 'metalloid';
+          else if (highlight === 'nonmetals') matchesHighlight = nonmetalCats.includes(el.category);
+          else if (highlight === 'gases') matchesHighlight = el.state === 'g';
+          else if (highlight === 'liquids') matchesHighlight = el.state === 'l';
+          else if (highlight === 'heavy') matchesHighlight = el.mass > 200;
+          else if (highlight === 'beacons') matchesHighlight = BEACON_NUMBERS.includes(el.z);
+        }
+
+        const isVisible = matchesFilter && matchesHighlight;
+        tile.classList.toggle('dimmed-tile', !isVisible);
+        tile.classList.toggle('highlight-ring', highlight !== 'none' && isVisible);
+      });
+    }
+
+    ['search-input', 'filter-period', 'filter-group', 'highlight-mode'].forEach(id => {
+      document.getElementById(id).addEventListener('input', applyTableFilters);
+      document.getElementById(id).addEventListener('change', applyTableFilters);
+    });
+
+    document.getElementById('clear-search').addEventListener('click', () => {
+      document.getElementById('search-input').value = '';
+      applyTableFilters();
+    });
+
+    // Открытие подробной карточки элемента
+    function openElementModal(z) {
+      const el = ELEMENTS_BY_Z[z];
+      if (!el) return;
+      const cat = CATEGORIES[el.category];
+      const stateText = el.state === 'g' ? 'Газ' : (el.state === 'l' ? 'Жидкость' : 'Твёрдое вещество');
+      const userMns = appState.customMnemonics.filter(m => m.z === z);
+
+      const modal = document.getElementById('element-modal');
+      const card = document.getElementById('element-modal-card');
+
+      card.innerHTML = `
+        <div class="p-5 sm:p-6 ${cat.bg} ${cat.text} border-b ${cat.border} flex items-start justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/85 dark:bg-slate-900/80 border ${cat.border} flex flex-col items-center justify-center shadow-sm shrink-0">
+              <span class="text-xs font-mono opacity-75">№ ${el.z}</span>
+              <span class="text-2xl sm:text-3xl font-extrabold font-mono">${el.symbol}</span>
+            </div>
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cat.badge} mb-1">${cat.name}</span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold leading-tight">${el.name}</h2>
+              <p class="text-xs opacity-80 italic">${el.latin} • ${stateText} при 20 °C</p>
+            </div>
+          </div>
+          <button id="close-modal-btn" class="p-2 rounded-xl bg-white/70 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-sm">✕</button>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-4 overflow-y-auto text-sm">
+          <!-- Основные параметры -->
+          <div class="grid grid-cols-3 gap-2.5 text-center">
+            <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Атомная масса</div>
+              <div class="font-mono font-extrabold text-base mt-0.5">${el.mass}</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Период / Группа</div>
+              <div class="font-mono font-extrabold text-base mt-0.5">${el.period} / ${el.group}</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Конфигурация</div>
+              <div class="font-mono font-bold text-xs sm:text-sm mt-1">${el.config}</div>
+            </div>
+          </div>
+
+          <!-- Мнемоника -->
+          <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 space-y-1">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">🧠 Ассоциация для запоминания</div>
+            <p class="text-slate-800 dark:text-slate-200 font-medium leading-relaxed">${el.mnemonic}</p>
+            ${userMns.map(m => `<p class="text-xs text-indigo-700 dark:text-indigo-300 pt-1 border-t border-amber-200/60 dark:border-amber-800/50">★ Ваша заметка: ${escapeHtml(m.text)}</p>`).join('')}
+          </div>
+
+          <!-- Интересный факт -->
+          <div class="space-y-1">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">💡 Чем знаменит</div>
+            <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${el.fact}</p>
+          </div>
+
+          <!-- Где встречается -->
+          <div class="space-y-1">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">🌍 Где встречается в жизни</div>
+            <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${el.life}</p>
+          </div>
+        </div>
+
+        <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="flex gap-1.5">
+            <button id="prev-el-btn" ${z <= 1 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 hover:bg-slate-100">← №${z - 1}</button>
+            <button id="next-el-btn" ${z >= 118 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 hover:bg-slate-100">№${z + 1} →</button>
+          </div>
+          <button id="train-this-el-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">
+            🎯 Потренировать этот элемент
+          </button>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      document.getElementById('close-modal-btn').onclick = closeElementModal;
+      if (z > 1) document.getElementById('prev-el-btn').onclick = () => openElementModal(z - 1);
+      if (z < 118) document.getElementById('next-el-btn').onclick = () => openElementModal(z + 1);
+      document.getElementById('train-this-el-btn').onclick = () => {
+        closeElementModal();
+        switchTab('trainer');
+        loadSpecificTrainerElement(z);
+      };
+    }
+
+    function closeElementModal() {
+      const modal = document.getElementById('element-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('element-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'element-modal') closeElementModal();
+    });
+
+    /**
+     * ============================================================================
+     * 5. ВКЛАДКА 2: ТРЕНАЖЁР ПО 1 ЭЛЕМЕНТУ С БЛОКОМ ЗАКРЕПЛЕНИЯ ПРИ ОШИБКЕ
+     * ============================================================================
+     */
+    const trainerState = {
+      currentElement: null,
+      cueType: 'bySymbol', // 'bySymbol' | 'byName' | 'byFact'
+      phase: 'question', // 'question' | 'success' | 'remediation' | 'remediation_done'
+      userAnswers: {},
+      errors: [],
+      remediationTarget: null,
+      remediationOptions: [],
+      recentQueue: [] // для повторного подмешивания ошибочных элементов через 2-3 шага
+    };
+
+    function getTrainerPool() {
+      const scope = document.getElementById('trainer-scope').value;
+      if (scope === 'top20') return ELEMENTS.filter(e => BEACON_NUMBERS.includes(e.z));
+      if (scope === 'first36') return ELEMENTS.filter(e => e.z <= 36);
+      if (scope === 'mistakes') {
+        const errEls = ELEMENTS.filter(e => getElementStatus(e.z) === 'mistake');
+        return errEls.length > 0 ? errEls : ELEMENTS.filter(e => BEACON_NUMBERS.includes(e.z));
+      }
+      return ELEMENTS;
+    }
+
+    function pickNextElement() {
+      // Если в очереди повторения есть элемент, который пора закрепить
+      if (trainerState.recentQueue.length > 0) {
+        const nextItem = trainerState.recentQueue[0];
+        nextItem.delay--;
+        if (nextItem.delay <= 0) {
+          trainerState.recentQueue.shift();
+          return ELEMENTS_BY_Z[nextItem.z];
+        }
+      }
+
+      const pool = getTrainerPool();
+      const scope = document.getElementById('trainer-scope').value;
+
+      // Взвешенный выбор (интервальное повторение: ошибки получают вес x5, неизученные x2)
+      const weighted = [];
+      for (const el of pool) {
+        if (trainerState.currentElement && el.z === trainerState.currentElement.z && pool.length > 1) continue;
+        const st = getElementStatus(el.z);
+        let weight = 1;
+        if (scope === 'smart') {
+          if (st === 'mistake') weight = 6;
+          else if (st === 'unseen') weight = 2;
+        }
+        for (let i = 0; i < weight; i++) weighted.push(el);
+      }
+
+      return weighted[Math.floor(Math.random() * weighted.length)] || pool[0];
+    }
+
+    function nextTrainerElement() {
+      const el = pickNextElement();
+      loadSpecificTrainerElement(el.z);
+    }
+
+    function loadSpecificTrainerElement(z) {
+      const el = ELEMENTS_BY_Z[z];
+      const cueSetting = document.getElementById('trainer-cue-mode').value;
+      let cue = cueSetting;
+      if (cue === 'mixed') {
+        const modes = ['bySymbol', 'byName', 'byFact'];
+        cue = modes[Math.floor(Math.random() * modes.length)];
+      }
+
+      trainerState.currentElement = el;
+      trainerState.cueType = cue;
+      trainerState.phase = 'question';
+      trainerState.userAnswers = {};
+      trainerState.errors = [];
+
+      renderTrainerCard();
+    }
+
+    function updateTrainerCounters() {
+      document.getElementById('trainer-streak').textContent = appState.stats.currentStreak;
+      const acc = appState.stats.totalAnswered === 0
+        ? 100
+        : Math.round((appState.stats.totalCorrect / appState.stats.totalAnswered) * 100);
+      document.getElementById('trainer-accuracy').textContent = `${acc}%`;
+    }
+
+    function renderTrainerCard() {
+      updateTrainerCounters();
+      const wrapper = document.getElementById('trainer-card-wrapper');
+      const el = trainerState.currentElement;
+      if (!el) return;
+
+      const isRepeat = trainerState.recentQueue.some(item => item.z === el.z) || getElementStatus(el.z) === 'mistake';
+
+      // Шапка подсказки (что известно об элементе)
+      let cueBlock = '';
+      if (trainerState.cueType === 'bySymbol') {
+        cueBlock = `
+          <div class="flex items-center gap-4">
+            <div class="w-20 h-20 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-mono text-4xl font-extrabold shadow-lg shadow-indigo-500/25">
+              ${el.symbol}
+            </div>
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Определите элемент по символу</span>
+              <h3 class="text-xl sm:text-2xl font-extrabold mt-0.5">Символ: <span class="font-mono">${el.symbol}</span></h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Вспомните название, номер, округлённую массу и класс</p>
+            </div>
+          </div>`;
+      } else if (trainerState.cueType === 'byName') {
+        cueBlock = `
+          <div class="flex items-center gap-4">
+            <div class="w-20 h-20 rounded-2xl bg-violet-600 text-white flex items-center justify-center text-3xl shadow-lg shadow-violet-500/25">
+              🧪
+            </div>
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">Определите параметры элемента</span>
+              <h3 class="text-2xl sm:text-3xl font-extrabold mt-0.5">${el.name}</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Укажите химический символ, порядковый номер, массу и класс</p>
+            </div>
+          </div>`;
+      } else {
+        cueBlock = `
+          <div class="space-y-2">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">💡 Угадай элемент по описанию</span>
+            <p class="text-base sm:text-lg font-semibold leading-relaxed text-slate-800 dark:text-slate-100">«${el.fact}»</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Где встречается: ${el.life}</p>
+          </div>`;
+      }
+
+      // Фаза 1: Форма вопроса
+      if (trainerState.phase === 'question') {
+        const categoryOptions = Object.entries(CATEGORIES)
+          .map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+
+        wrapper.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 shadow-md space-y-6 animate-pop">
+            <div class="flex items-start justify-between gap-2">
+              ${cueBlock}
+              ${isRepeat ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 shrink-0">🔁 Повторение</span>' : ''}
+            </div>
+
+            <form id="trainer-form" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              ${trainerState.cueType !== 'byName' ? `
+              <div>
+                <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Название элемента (на русском)</label>
+                <input id="ans-name" type="text" required autocomplete="off" placeholder="Например: Железо" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>` : ''}
+
+              ${trainerState.cueType !== 'bySymbol' ? `
+              <div>
+                <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Химический символ</label>
+                <input id="ans-symbol" type="text" required autocomplete="off" maxlength="3" placeholder="Например: Fe" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>` : ''}
+
+              <div>
+                <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Порядковый номер (Z)</label>
+                <input id="ans-z" type="number" min="1" max="118" required placeholder="1 – 118" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Атомная масса (округлённо, ±1)</label>
+                <input id="ans-mass" type="number" step="0.1" required placeholder="Например: 56" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Класс / семейство элемента</label>
+                <select id="ans-category" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  ${categoryOptions}
+                </select>
+              </div>
+
+              <div class="sm:col-span-2 pt-2 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" id="skip-el-btn" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  Пропустить / Не знаю →
+                </button>
+                <button type="submit" class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-500/25 transition-all">
+                  Проверить ответ ✓
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+
+        document.getElementById('trainer-form').addEventListener('submit', handleTrainerSubmit);
+        document.getElementById('skip-el-btn').addEventListener('click', () => {
+          // Считаем как ошибку, чтобы запустить блок запоминания
+          processTrainerResult(true);
+        });
+        return;
+      }
+
+      // Фаза 2: Безошибочный ответ!
+      if (trainerState.phase === 'success') {
+        const cat = CATEGORIES[el.category];
+        wrapper.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border-2 border-emerald-400 dark:border-emerald-600 shadow-lg space-y-5 animate-pop">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-2xl font-bold shadow">✓</div>
+                <div>
+                  <h3 class="text-xl font-extrabold text-emerald-700 dark:text-emerald-400">Отлично! Всё верно</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">№${el.z} • <b>${el.name} (${el.symbol})</b> • масса ${el.mass} • ${cat.name}</p>
+                </div>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">+1 к мастерству</span>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 text-sm space-y-1.5">
+              <div class="font-bold text-slate-700 dark:text-slate-200">💡 Факт для закрепления:</div>
+              <p class="text-slate-600 dark:text-slate-300">${el.fact}</p>
+            </div>
+
+            <div class="flex justify-end">
+              <button id="next-trainer-btn" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all">
+                Следующий элемент →
+              </button>
+            </div>
+          </div>
+        `;
+        document.getElementById('next-trainer-btn').addEventListener('click', nextTrainerElement);
+        return;
+      }
+
+      // Фаза 3: БЛОК ЗАКРЕПЛЕНИЯ ПРИ ОШИБКЕ (максимальное запоминание)
+      if (trainerState.phase === 'remediation' || trainerState.phase === 'remediation_done') {
+        const cat = CATEGORIES[el.category];
+        const userMns = appState.customMnemonics.filter(m => m.z === el.z);
+
+        const diffRows = trainerState.errors.map(err => `
+          <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 text-xs sm:text-sm">
+            <div class="col-span-4 font-bold text-slate-700 dark:text-slate-200">${err.label}</div>
+            <div class="col-span-4 text-rose-600 dark:text-rose-400 line-through">${escapeHtml(String(err.userVal || '—'))}</div>
+            <div class="col-span-4 font-extrabold text-emerald-600 dark:text-emerald-400">✓ ${escapeHtml(String(err.correctVal))}</div>
+          </div>
+        `).join('');
+
+        wrapper.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border-2 border-amber-400 dark:border-amber-600 shadow-xl space-y-5 animate-pop">
+            <!-- Шаг 1: Сравнение ошибки и правильного ответа -->
+            <div class="flex items-start gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-2xl font-bold shrink-0">🧠</div>
+              <div>
+                <h3 class="text-lg sm:text-xl font-extrabold text-amber-800 dark:text-amber-300">Разбор и закрепление: ${el.name} (${el.symbol})</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Ошибки — лучший способ запомнить! Сравните ответы и пройдите мини-закрепление ниже.</p>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/50 space-y-2">
+              <div class="grid grid-cols-12 gap-2 px-2 text-[11px] font-bold uppercase text-slate-400">
+                <div class="col-span-4">Параметр</div>
+                <div class="col-span-4">Ваш ответ</div>
+                <div class="col-span-4">Правильно</div>
+              </div>
+              ${diffRows}
+            </div>
+
+            <!-- Шаг 2: Яркая ассоциация / мнемоника и факт -->
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800/70 space-y-2">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">🎯 Как запомнить навсегда (мнемоника)</div>
+              <p class="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">${el.mnemonic}</p>
+              ${userMns.map(m => `<p class="text-xs text-indigo-700 dark:text-indigo-300 font-semibold">★ Ваша ассоциация: ${escapeHtml(m.text)}</p>`).join('')}
+              <p class="text-xs text-slate-600 dark:text-slate-300 pt-1 border-t border-amber-200/70 dark:border-amber-800/50">
+                <b>Факт:</b> ${el.fact}
+              </p>
+            </div>
+
+            <!-- Шаг 3: Мини-закрепление в одно нажатие -->
+            ${trainerState.phase === 'remediation' ? `
+              <div class="p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 space-y-3">
+                <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">⚡ Мини-закрепление: выберите верный факт/параметр для «${el.name}»</div>
+                <p class="text-sm font-semibold">${trainerState.remediationTarget.question}</p>
+                <div class="grid grid-cols-2 gap-2.5">
+                  ${trainerState.remediationOptions.map((opt, idx) => `
+                    <button data-opt-idx="${idx}" class="rem-opt-btn p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-sm font-bold transition-all text-left">
+                      ${escapeHtml(String(opt))}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <div class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between flex-wrap gap-3">
+                <span class="text-sm font-bold text-emerald-800 dark:text-emerald-300">✅ Закреплено! Элемент также вернётся в очередь через 2 шага для проверки.</span>
+                <button id="next-after-rem-btn" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm">
+                  Следующий элемент →
+                </button>
+              </div>
+            `}
+          </div>
+        `;
+
+        if (trainerState.phase === 'remediation') {
+          document.querySelectorAll('.rem-opt-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const chosen = trainerState.remediationOptions[Number(btn.dataset.optIdx)];
+              if (String(chosen) === String(trainerState.remediationTarget.answer)) {
+                trainerState.phase = 'remediation_done';
+                renderTrainerCard();
+              } else {
+                btn.classList.add('border-rose-500', 'bg-rose-50', 'dark:bg-rose-950/50', 'text-rose-600');
+                showToast('Посмотрите карточку чуть выше и выберите верный вариант!');
+              }
+            });
+          });
+        } else {
+          document.getElementById('next-after-rem-btn').addEventListener('click', nextTrainerElement);
+        }
+      }
+    }
+
+    function handleTrainerSubmit(e) {
+      e.preventDefault();
+      processTrainerResult(false);
+    }
+
+    function processTrainerResult(forcedSkip) {
+      const el = trainerState.currentElement;
+      const errors = [];
+
+      if (forcedSkip) {
+        errors.push(
+          { label: 'Название и символ', userVal: 'Пропущено', correctVal: `${el.name} (${el.symbol})` },
+          { label: 'Номер и масса', userVal: '—', correctVal: `№${el.z}, масса ${el.mass}` },
+          { label: 'Класс', userVal: '—', correctVal: CATEGORIES[el.category].name }
+        );
+      } else {
+        if (trainerState.cueType !== 'byName') {
+          const uName = document.getElementById('ans-name').value.trim();
+          if (uName.toLowerCase() !== el.name.toLowerCase()) {
+            errors.push({ label: 'Название', userVal: uName, correctVal: el.name });
+          }
+        }
+        if (trainerState.cueType !== 'bySymbol') {
+          const uSym = document.getElementById('ans-symbol').value.trim();
+          if (uSym.toLowerCase() !== el.symbol.toLowerCase()) {
+            errors.push({ label: 'Символ', userVal: uSym, correctVal: el.symbol });
+          }
+        }
+        const uZ = Number(document.getElementById('ans-z').value);
+        if (uZ !== el.z) {
+          errors.push({ label: 'Порядковый номер', userVal: uZ, correctVal: el.z });
+        }
+
+        const uMass = Number(document.getElementById('ans-mass').value);
+        const roundedMass = Math.round(el.mass);
+        // Допуск ±1.2 (учитывает округление и дробные массы вроде 35.45 / 35.5)
+        if (Math.abs(uMass - el.mass) > 1.2 && Math.abs(uMass - roundedMass) > 1.0) {
+          errors.push({ label: 'Атомная масса', userVal: uMass, correctVal: `${el.mass} (≈ ${roundedMass})` });
+        }
+
+        const uCat = document.getElementById('ans-category').value;
+        if (uCat !== el.category) {
+          errors.push({ label: 'Класс элемента', userVal: CATEGORIES[uCat].short, correctVal: CATEGORIES[el.category].name });
+        }
+      }
+
+      // Обновляем статистику в localStorage
+      if (!appState.stats.elements[el.z]) {
+        appState.stats.elements[el.z] = { correct: 0, wrong: 0, streak: 0, lastSeen: Date.now() };
+      }
+      const rec = appState.stats.elements[el.z];
+      rec.lastSeen = Date.now();
+      appState.stats.totalAnswered++;
+
+      if (errors.length === 0) {
+        rec.correct++;
+        rec.streak++;
+        appState.stats.totalCorrect++;
+        appState.stats.currentStreak++;
+        if (appState.stats.currentStreak > appState.stats.bestStreak) {
+          appState.stats.bestStreak = appState.stats.currentStreak;
+        }
+        trainerState.phase = 'success';
+      } else {
+        rec.wrong++;
+        rec.streak = 0;
+        appState.stats.currentStreak = 0;
+        trainerState.errors = errors;
+        trainerState.phase = 'remediation';
+
+        // Добавляем элемент в очередь повторения через 2 шага
+        if (!trainerState.recentQueue.some(q => q.z === el.z)) {
+          trainerState.recentQueue.push({ z: el.z, delay: 2 });
+        }
+
+        // Формируем вопрос для мгновенного мини-закрепления
+        setupRemediationQuiz(el);
+      }
+
+      saveState();
+      renderPeriodicTable(); // обновляем индикаторы прогресса на плитках
+      renderTrainerCard();
+    }
+
+    function setupRemediationQuiz(el) {
+      const variants = [
+        {
+          question: `Какой символ и порядковый номер у элемента «${el.name}»?`,
+          answer: `${el.symbol} (№${el.z})`,
+          distractors: [
+            `${el.symbol} (№${el.z + 2 > 118 ? el.z - 2 : el.z + 2})`,
+            `${ELEMENTS_BY_Z[el.z === 1 ? 2 : el.z - 1].symbol} (№${el.z})`,
+            `${el.latin.slice(0, 2)} (№${el.z + 1 > 118 ? 1 : el.z + 1})`
+          ]
+        },
+        {
+          question: `К какому семейству относится ${el.name} (${el.symbol})?`,
+          answer: CATEGORIES[el.category].name,
+          distractors: Object.values(CATEGORIES)
+            .filter(c => c.name !== CATEGORIES[el.category].name)
+            .sort(() => Math.random() - 0.5)
+            .slice(0, 3)
+            .map(c => c.name)
+        }
+      ];
+      const chosenQuiz = variants[Math.floor(Math.random() * variants.length)];
+      trainerState.remediationTarget = chosenQuiz;
+      trainerState.remediationOptions = [chosenQuiz.answer, ...chosenQuiz.distractors]
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .sort(() => Math.random() - 0.5);
+    }
+
+    document.getElementById('trainer-scope').addEventListener('change', nextTrainerElement);
+    document.getElementById('trainer-cue-mode').addEventListener('change', nextTrainerElement);
+    document.getElementById('reset-progress-btn').addEventListener('click', () => {
+      appState.stats = structuredClone(defaultState.stats);
+      saveState();
+      renderPeriodicTable();
+      updateTrainerCounters();
+      showToast('Статистика обучения сброшена');
+    });
+
+    /**
+     * ============================================================================
+     * 6. ВКЛАДКА 3: ШПАРГАЛКИ, СЕМЕЙСТВА, ЛОВУШКИ И ТОП-20 МАЯКОВ
+     * ============================================================================
+     */
+    function renderCheatsheetTab() {
+      // 1. Ключевые семейства
+      const familiesData = [
+        {
+          title: '1 группа (IA) — Щелочные металлы',
+          examples: 'Li, Na, K, Rb, Cs, Fr',
+          color: 'border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30',
+          desc: 'Мягкие (режутся ножом), сверхактивные металлы с 1 валентным электроном (степень окисления всегда +1). Бурно реагируют с водой с выделением водорода и образованием щёлочи.'
+        },
+        {
+          title: '2 группа (IIA) — Щёлочноземельные',
+          examples: 'Be, Mg, Ca, Sr, Ba, Ra',
+          color: 'border-orange-200 dark:border-orange-900 bg-orange-50/60 dark:bg-orange-950/30',
+          desc: 'Активные металлы со степенью окисления +2. Кальций и магний — основа костей, мрамора и хлорофилла. Соли бария и стронция окрашивают салюты.'
+        },
+        {
+          title: '3–12 группы — Переходные металлы',
+          examples: 'Fe, Cu, Zn, Ti, Cr, Ag, Au, Pt',
+          color: 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30',
+          desc: 'Классические прочные металлы: блестящие, тугоплавкие, отлично проводят ток. Имеют переменные степени окисления и образуют ярко окрашенные соединения.'
+        },
+        {
+          title: '17 группа (VIIA) — Галогены («солероды»)',
+          examples: 'F, Cl, Br, I, At',
+          color: 'border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30',
+          desc: 'Самые активные неметаллы-окислители (не хватает 1 электрона до идеала). В простом виде двухатомны (F₂, Cl₂, Br₂, I₂). Сверху вниз агрегатное состояние меняется: газ → жидкость (Br₂) → твёрдое (I₂).'
+        },
+        {
+          title: '18 группа (VIIIA) — Благородные газы',
+          examples: 'He, Ne, Ar, Kr, Xe, Rn',
+          color: 'border-purple-200 dark:border-purple-900 bg-purple-50/60 dark:bg-purple-950/30',
+          desc: 'Аристократы таблицы: внешний электронный слой полностью заполнен (8 электронов, у гелия — 2). Одноатомны, без цвета и запаха, почти ни с кем не реагируют.'
+        },
+        {
+          title: 'f-элементы — Лантаноиды и Актиноиды',
+          examples: 'La–Lu (57–71), Ac–Lr (89–103)',
+          color: 'border-pink-200 dark:border-pink-900 bg-pink-50/60 dark:bg-pink-950/30',
+          desc: 'Вынесены вниз, чтобы таблица не стала слишком широкой. Лантаноиды («редкоземельные») — сердце мощных магнитов и экранов смартфонов. Все актиноиды радиоактивны (уран, плутоний).'
+        }
+      ];
+
+      document.getElementById('families-cards').innerHTML = familiesData.map(f => `
+        <div class="p-4 rounded-2xl border ${f.color} space-y-2">
+          <div class="font-extrabold text-sm">${f.title}</div>
+          <div class="font-mono text-xs font-bold opacity-80">${f.examples}</div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${f.desc}</p>
+        </div>
+      `).join('');
+
+      // 2. Ловушки символов
+      const traps = [
+        { z: 11, sym: 'Na', name: 'Натрий', origin: 'Natrium (сода)' },
+        { z: 19, sym: 'K', name: 'Калий', origin: 'Kalium (зола)' },
+        { z: 26, sym: 'Fe', name: 'Железо', origin: 'Ferrum' },
+        { z: 29, sym: 'Cu', name: 'Медь', origin: 'Cuprum (Кипр)' },
+        { z: 47, sym: 'Ag', name: 'Серебро', origin: 'Argentum' },
+        { z: 50, sym: 'Sn', name: 'Олово', origin: 'Stannum' },
+        { z: 79, sym: 'Au', name: 'Золото', origin: 'Aurum' },
+        { z: 80, sym: 'Hg', name: 'Ртуть', origin: 'Hydrargyrum' },
+        { z: 82, sym: 'Pb', name: 'Свинец', origin: 'Plumbum' },
+        { z: 51, sym: 'Sb', name: 'Сурьма', origin: 'Stibium' },
+        { z: 74, sym: 'W', name: 'Вольфрам', origin: 'Wolframium' },
+        { z: 14, sym: 'Si', name: 'Кремний', origin: 'Silicium' }
+      ];
+
+      document.getElementById('traps-grid').innerHTML = traps.map(t => `
+        <button onclick="openElementModal(${t.z})" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700 text-left transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-extrabold text-base text-indigo-600 dark:text-indigo-400">${t.sym}</span>
+            <span class="text-[10px] font-mono text-slate-400">№${t.z}</span>
+          </div>
+          <div class="font-bold text-xs mt-0.5">${t.name}</div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">${t.origin}</div>
+        </button>
+      `).join('');
+
+      // 3. ТОП-20 маяков
+      document.getElementById('beacons-grid').innerHTML = BEACON_NUMBERS.map(z => {
+        const el = ELEMENTS_BY_Z[z];
+        const cat = CATEGORIES[el.category];
+        return `
+          <button onclick="openElementModal(${el.z})" class="p-3 rounded-2xl border ${cat.border} bg-slate-50/70 dark:bg-slate-800/60 hover:scale-[1.02] transition-all text-left flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl ${cat.bg} ${cat.text} border ${cat.border} flex flex-col items-center justify-center font-mono shrink-0">
+              <span class="text-[9px] leading-none">${el.z}</span>
+              <span class="text-sm font-extrabold leading-tight">${el.symbol}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="font-bold text-sm truncate">${el.name} <span class="font-mono text-xs text-slate-400">(${Math.round(el.mass)})</span></div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${el.life}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /**
+     * ============================================================================
+     * 7. ВКЛАДКА 4: АССОЦИАЦИИ, ЭЛЕМЕНТЫ ВОКРУГ НАС И БЛИЦ-ЧЕЛЛЕНДЖИ
+     * ============================================================================
+     */
+    const blitzState = {
+      mode: 'fact', // 'fact' | 'symbol' | 'hard'
+      current: null,
+      options: [],
+      answered: false
+    };
+
+    function nextBlitzQuestion() {
+      let pool = ELEMENTS;
+      if (blitzState.mode === 'hard') {
+        const mistakes = ELEMENTS.filter(e => getElementStatus(e.z) === 'mistake');
+        pool = mistakes.length >= 4 ? mistakes : ELEMENTS.filter(e => [11,19,26,29,47,50,51,74,79,80,82,35,53,17].includes(e.z));
+      }
+
+      const target = pool[Math.floor(Math.random() * pool.length)];
+      const distractors = ELEMENTS
+        .filter(e => e.z !== target.z)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3);
+
+      blitzState.current = target;
+      blitzState.options = [target, ...distractors].sort(() => Math.random() - 0.5);
+      blitzState.answered = false;
+
+      renderBlitzBox();
+    }
+
+    function renderBlitzBox() {
+      const box = document.getElementById('blitz-container');
+      const el = blitzState.current;
+      if (!el) return;
+
+      let promptHTML = '';
+      if (blitzState.mode === 'fact') {
+        promptHTML = `
+          <div class="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1">💡 Угадай элемент по факту и образу:</div>
+          <p class="text-sm sm:text-base font-semibold leading-relaxed">«${el.fact}»</p>
+        `;
+      } else if (blitzState.mode === 'symbol') {
+        promptHTML = `
+          <div class="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400 mb-1">🔤 Какому элементу принадлежит символ:</div>
+          <div class="text-3xl font-mono font-extrabold text-slate-900 dark:text-white">${el.symbol} <span class="text-sm font-normal text-slate-400">(период ${el.period}, группа ${el.group})</span></div>
+        `;
+      } else {
+        promptHTML = `
+          <div class="text-xs font-bold uppercase text-amber-600 dark:text-amber-400 mb-1">⚠️ Сложный элемент / ловушка:</div>
+          <p class="text-sm sm:text-base font-semibold">«${el.mnemonic}»</p>
+        `;
+      }
+
+      box.innerHTML = `
+        <div class="space-y-4">
+          <div>${promptHTML}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${blitzState.options.map(opt => `
+              <button data-bz="${opt.z}" class="blitz-opt p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-left transition-all flex items-center justify-between">
+                <span class="font-bold text-sm">${opt.name}</span>
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">${blitzState.mode === 'symbol' ? '№' + opt.z : opt.symbol + ' • №' + opt.z}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div id="blitz-feedback" class="hidden pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"></div>
+        </div>
+      `;
+
+      box.querySelectorAll('.blitz-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (blitzState.answered) return;
+          blitzState.answered = true;
+          const chosenZ = Number(btn.dataset.bz);
+          const isRight = chosenZ === el.z;
+
+          if (!appState.stats.elements[el.z]) {
+            appState.stats.elements[el.z] = { correct: 0, wrong: 0, streak: 0, lastSeen: Date.now() };
+          }
+          appState.stats.totalAnswered++;
+
+          if (isRight) {
+            appState.stats.elements[el.z].correct++;
+            appState.stats.elements[el.z].streak++;
+            appState.stats.totalCorrect++;
+            appState.stats.currentStreak++;
+            btn.classList.add('border-emerald-500', 'bg-emerald-50', 'dark:bg-emerald-950/50', 'text-emerald-800', 'dark:text-emerald-200');
+          } else {
+            appState.stats.elements[el.z].wrong++;
+            appState.stats.elements[el.z].streak = 0;
+            appState.stats.currentStreak = 0;
+            btn.classList.add('border-rose-500', 'bg-rose-50', 'dark:bg-rose-950/50', 'text-rose-700');
+            const rightBtn = box.querySelector(`[data-bz="${el.z}"]`);
+            if (rightBtn) rightBtn.classList.add('border-emerald-500', 'bg-emerald-50', 'dark:bg-emerald-950/50');
+          }
+
+          saveState();
+          renderCategoryProgress();
+
+          const fb = document.getElementById('blitz-feedback');
+          fb.classList.remove('hidden');
+          fb.innerHTML = `
+            <span class="text-xs font-semibold ${isRight ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">
+              ${isRight ? '✓ Верно!' : `✗ Правильный ответ: ${el.name} (${el.symbol}, №${el.z})`}
+            </span>
+            <button id="next-blitz-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Дальше →</button>
+          `;
+          document.getElementById('next-blitz-btn').addEventListener('click', nextBlitzQuestion);
+        });
+      });
+    }
+
+    document.querySelectorAll('.blitz-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        blitzState.mode = btn.dataset.blitz;
+        document.querySelectorAll('.blitz-mode-btn').forEach(b => {
+          b.className = b.dataset.blitz === blitzState.mode
+            ? 'blitz-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white'
+            : 'blitz-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+        });
+        nextBlitzQuestion();
+      });
+    });
+
+    function renderCategoryProgress() {
+      const container = document.getElementById('category-progress-list');
+      container.innerHTML = Object.entries(CATEGORIES).map(([key, cat]) => {
+        const items = ELEMENTS.filter(e => e.category === key);
+        const mastered = items.filter(e => getElementStatus(e.z) === 'mastered').length;
+        const pct = Math.round((mastered / items.length) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${cat.dot}"></span>${cat.short}</span>
+              <span class="font-mono text-slate-500 dark:text-slate-400">${mastered}/${items.length} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full ${cat.dot} transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAroundUs() {
+      const themes = [
+        {
+          icon: '🧬',
+          title: 'Человек на 99%',
+          desc: 'Всего 6 элементов формируют 99% массы тела человека (CHNOPS):',
+          items: [8, 6, 1, 7, 20, 15]
+        },
+        {
+          icon: '📱',
+          title: 'Внутри смартфона',
+          desc: 'Более 30 элементов работают в одном гаджете в вашем кармане:',
+          items: [3, 14, 49, 60, 73, 79]
+        },
+        {
+          icon: '🚀',
+          title: 'Космос и звёзды',
+          desc: 'Из чего рождаются звёзды, ракетное топливо и скафандры:',
+          items: [1, 2, 22, 26, 54, 94]
+        },
+        {
+          icon: '🥗',
+          title: 'На нашей кухне',
+          desc: 'Элементы в соли, воде, фольге, спичках и бананах:',
+          items: [11, 17, 13, 19, 15, 53]
+        }
+      ];
+
+      document.getElementById('around-us-grid').innerHTML = themes.map(t => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl">${t.icon}</span>
+            <h3 class="font-extrabold text-base">${t.title}</h3>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">${t.desc}</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${t.items.map(z => {
+              const el = ELEMENTS_BY_Z[z];
+              return `<button onclick="openElementModal(${z})" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-xs font-bold transition-colors"><span class="font-mono text-indigo-600 dark:text-indigo-400">${el.symbol}</span> ${el.name}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function populateMnemonicSelect() {
+      const sel = document.getElementById('mnemonic-element-select');
+      sel.innerHTML = ELEMENTS.map(el => `<option value="${el.z}">№${el.z} — ${el.name} (${el.symbol})</option>`).join('');
+    }
+
+    function renderMnemonicsList() {
+      const list = document.getElementById('mnemonics-list');
+      const userCards = appState.customMnemonics.map((m, idx) => {
+        const el = ELEMENTS_BY_Z[m.z];
+        if (!el) return '';
+        return `
+          <div class="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <button onclick="openElementModal(${el.z})" class="font-extrabold text-sm text-indigo-700 dark:text-indigo-300 hover:underline">
+                  №${el.z} ${el.name} (${el.symbol})
+                </button>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">Личная</span>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(m.text)}</p>
+            </div>
+            <div class="flex justify-end">
+              <button data-del-mn="${idx}" class="text-[11px] text-slate-400 hover:text-rose-500 transition-colors">Удалить</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Добавим яркие встроенные мнемоники опорных элементов
+      const builtinCards = BEACON_NUMBERS.slice(0, 9).map(z => {
+        const el = ELEMENTS_BY_Z[z];
+        return `
+          <div onclick="openElementModal(${el.z})" class="cursor-pointer p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition-all space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-sm">№${el.z} ${el.name} (${el.symbol})</span>
+              <span class="text-[10px] font-mono text-slate-400">масса ${el.mass}</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${el.mnemonic}</p>
+          </div>
+        `;
+      }).join('');
+
+      list.innerHTML = userCards + builtinCards;
+
+      list.querySelectorAll('[data-del-mn]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.delMn);
+          appState.customMnemonics.splice(idx, 1);
+          saveState();
+          renderMnemonicsList();
+          showToast('Ассоциация удалена');
+        });
+      });
+    }
+
+    document.getElementById('custom-mnemonic-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const z = Number(document.getElementById('mnemonic-element-select').value);
+      const input = document.getElementById('mnemonic-text-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      appState.customMnemonics.unshift({ z, text });
+      saveState();
+      input.value = '';
+      renderMnemonicsList();
+      showToast(`Ассоциация для «${ELEMENTS_BY_Z[z].name}» сохранена!`);
+    });
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * ============================================================================
+     * 8. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme(appState.theme);
+      updateHeaderMetrics();
+      renderLegend();
+      renderPeriodicTable();
+      renderCheatsheetTab();
+      renderAroundUs();
+      populateMnemonicSelect();
+      renderCategoryProgress();
+      renderMnemonicsList();
+      switchTab(appState.activeTab || 'table');
+    });
+  </script>
+</body>
+</html>
